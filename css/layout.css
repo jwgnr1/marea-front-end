@@ -1,0 +1,135 @@
+/* ==========================================================================
+   Maréa — Layout
+   Header, navigation, main content and page scaffolding.
+   ========================================================================== */
+
+.site-header {
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 8vw;
+  background: var(--color-white);
+}
+
+.logo img {
+  width: auto;
+  height: 64px;
+}
+
+.search {
+  position: relative;
+  flex: 0 1 330px;
+}
+
+.search input {
+  width: 100%;
+  height: 38px;
+  padding: 0 40px 0 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-soft);
+  font-weight: 500;
+  text-align: center;
+}
+
+.search .icon {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.action:hover {
+  color: var(--color-sage-dark);
+}
+
+.cart-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--color-sage);
+  color: var(--color-white);
+  text-decoration: none;
+}
+
+.cart-button:hover {
+  background: var(--color-sage-dark);
+}
+
+.cart-button__count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-white);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.categories {
+  display: flex;
+  justify-content: space-around;
+  gap: 6px;
+  padding: 2px 4vw;
+  background: var(--color-sage);
+  overflow-x: auto;
+}
+
+.categories a {
+  padding: 3px 10px;
+  color: var(--color-white);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.categories a:hover {
+  text-decoration: underline;
+}
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 22px 5vw calc(56px + var(--safe-bottom));
+}
+
+main:focus {
+  outline: none;
+}
+
+.page-title {
+  max-width: 960px;
+  margin: 0 auto 14px;
+}

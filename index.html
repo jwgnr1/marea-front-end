@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#6b776a">
+  <meta name="description" content="Maréa – moda juvenil com peças leves, confortáveis e cheias de personalidade.">
+  <title>Maréa – Moda Juvenil</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir para o conteúdo</a>
+
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="M20 20l-4-4"></path>
+    </symbol>
+    <symbol id="icon-whatsapp" viewBox="0 0 24 24">
+      <path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.5z"></path>
+      <path d="M9 8.5c0 3 3.5 6.5 6.5 6.5l1-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"></path>
+    </symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"></circle>
+      <circle cx="12" cy="10" r="3"></circle>
+      <path d="M6.5 18.5c1.5-2.5 3.5-3 5.5-3s4 .5 5.5 3"></path>
+    </symbol>
+    <symbol id="icon-cart" viewBox="0 0 24 24">
+      <path d="M3 4h3l2 11h10l2-8H7"></path>
+      <circle cx="9" cy="19.5" r="1"></circle>
+      <circle cx="17" cy="19.5" r="1"></circle>
+    </symbol>
+    <symbol id="icon-heart" viewBox="0 0 24 24">
+      <path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"></path>
+    </symbol>
+  </svg>
+
+  <header class="site-header">
+    <a class="logo" href="#catalogo" aria-label="Maréa, página inicial">
+      <img src="img/logo.png" alt="Maréa" width="300" height="242">
+    </a>
+
+    <div class="search" role="search">
+      <label class="sr-only" for="search-input">Pesquisar produtos</label>
+      <input id="search-input" type="search" placeholder="Pesquise Algo" autocomplete="off">
+      <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+    </div>
+
+    <nav class="header-actions" aria-label="Ações da conta">
+      <a class="action" href="https://wa.me/558398374598" target="_blank" rel="noopener noreferrer">
+        <svg class="icon" aria-hidden="true"><use href="#icon-whatsapp"></use></svg>
+        <span>Fale Conosco</span>
+      </a>
+      <a class="action" href="#login">
+        <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
+        <span>Login</span>
+      </a>
+      <a class="cart-button" href="#carrinho" aria-label="Carrinho, 0 itens">
+        <svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg>
+        <span class="cart-button__count" id="cart-count" aria-live="polite">0</span>
+      </a>
+    </nav>
+  </header>
+
+  <nav class="categories" aria-label="Categorias">
+    <a href="#catalogo">Infantil</a>
+    <a href="#catalogo">Feminino</a>
+    <a href="#catalogo">Masculino</a>
+    <a href="#catalogo">Acessórios</a>
+    <a href="#catalogo">Promoções</a>
+  </nav>
+
+  <main id="main" tabindex="-1">
+    <noscript>
+      <p class="panel">Ative o JavaScript para navegar e finalizar suas compras.</p>
+    </noscript>
+
+    <section id="catalogo" class="page" aria-labelledby="catalog-title">
+      <h1 class="sr-only" id="catalog-title">Catálogo de produtos</h1>
+      <div class="product-grid" id="product-grid"></div>
+    </section>
+
+    <section id="produto" class="page" hidden aria-labelledby="product-name">
+      <div class="product-detail">
+        <div class="product-detail__media">
+          <img id="product-image" src="img/produto.jpg" alt="Blusa Lara" width="300" height="450">
+        </div>
+
+        <div class="panel">
+          <p class="eyebrow" id="product-category">Infantil</p>
+          <h1 id="product-name">Blusa Lara</h1>
+          <p class="price price--large" id="product-price">R$ 28,00</p>
+          <p class="muted" id="product-installments">ou 2x de R$ 14,00 sem juros</p>
+
+          <h2>Tamanho</h2>
+          <div class="size-options" id="product-sizes" role="radiogroup" aria-label="Tamanho"></div>
+
+          <button class="button" id="add-to-cart" type="button">Adicionar ao carrinho</button>
+
+          <p class="muted product-detail__note" id="product-description">
+            Blusa de alça com tecido leve. Troca grátis em até 30 dias.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="carrinho" class="page" hidden aria-labelledby="cart-title">
+      <h1 class="page-title" id="cart-title">Seu carrinho</h1>
+
+      <div class="split-layout">
+        <div class="panel" id="cart-items"></div>
+
+        <aside class="panel" aria-labelledby="summary-title">
+          <h2 id="summary-title">Resumo</h2>
+
+          <div class="summary-row">
+            <span>Subtotal</span>
+            <span id="cart-subtotal"></span>
+          </div>
+          <div class="summary-row">
+            <span>Frete</span>
+            <span id="cart-shipping"></span>
+          </div>
+          <div class="summary-row summary-row--total">
+            <span>Total</span>
+            <span id="cart-total"></span>
+          </div>
+
+          <form class="coupon" id="coupon-form">
+            <label class="field">
+              <span>Cupom</span>
+              <input id="coupon" name="coupon" placeholder="MAREA10" autocomplete="off">
+            </label>
+            <button class="button button--secondary" type="submit">Aplicar cupom</button>
+          </form>
+
+          <a class="button" href="#checkout">Ir para o pagamento</a>
+        </aside>
+      </div>
+    </section>
+
+    <section id="checkout" class="page" hidden aria-labelledby="checkout-title">
+      <h1 class="page-title" id="checkout-title">Finalizar compra</h1>
+
+      <div class="split-layout" id="checkout-content">
+        <form class="panel" id="checkout-form" novalidate>
+          <h2>Entrega</h2>
+
+          <label class="field">
+            <span>Nome completo</span>
+            <input name="name" required autocomplete="name" aria-describedby="error-name">
+            <span class="field__error" id="error-name" data-error-for="name"></span>
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span>CEP</span>
+              <input name="postalCode" required inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" aria-describedby="error-postal-code">
+              <span class="field__error" id="error-postal-code" data-error-for="postalCode"></span>
+            </label>
+
+            <label class="field">
+              <span>Número</span>
+              <input name="number" required inputmode="numeric" aria-describedby="error-number">
+              <span class="field__error" id="error-number" data-error-for="number"></span>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Endereço</span>
+            <input name="address" required autocomplete="street-address" aria-describedby="error-address">
+            <span class="field__error" id="error-address" data-error-for="address"></span>
+          </label>
+
+          <h2 class="form-heading">Pagamento</h2>
+          <div class="payment-options">
+            <label class="payment-option">
+              <input type="radio" name="payment" value="pix" checked>
+              <span>Pix (5% de desconto)</span>
+            </label>
+            <label class="payment-option">
+              <input type="radio" name="payment" value="card">
+              <span>Cartão em até 2x</span>
+            </label>
+            <label class="payment-option">
+              <input type="radio" name="payment" value="boleto">
+              <span>Boleto</span>
+            </label>
+          </div>
+
+          <button class="button" type="submit">Confirmar pedido</button>
+        </form>
+
+        <aside class="panel" aria-labelledby="checkout-summary-title">
+          <h2 id="checkout-summary-title">Seu pedido</h2>
+          <div id="checkout-summary"></div>
+          <div class="summary-row summary-row--total">
+            <span>Total</span>
+            <span id="checkout-total"></span>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel panel--centered" id="order-confirmation" hidden>
+        <h1 id="order-confirmation-title" tabindex="-1">Pedido confirmado</h1>
+        <p>Enviamos os detalhes e o código de rastreio para o seu e-mail.</p>
+        <a class="button" id="continue-shopping" href="#catalogo">Continuar comprando</a>
+      </div>
+    </section>
+
+    <section id="login" class="page" hidden aria-labelledby="login-title">
+      <h1 class="sr-only" id="login-title">Acessar conta</h1>
+
+      <div class="panel panel--narrow">
+        <div class="tabs" role="tablist" aria-label="Acesso à conta">
+          <button role="tab" aria-selected="true" aria-controls="auth-form" id="tab-login" type="button">Entrar</button>
+          <button role="tab" aria-selected="false" aria-controls="auth-form" id="tab-register" type="button">Criar conta</button>
+        </div>
+
+        <form id="auth-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+          <label class="field" id="name-field" hidden>
+            <span>Nome</span>
+            <input name="name" autocomplete="name" aria-describedby="error-auth-name">
+            <span class="field__error" id="error-auth-name" data-error-for="name"></span>
+          </label>
+
+          <label class="field">
+            <span>E-mail</span>
+            <input name="email" type="email" autocomplete="email" aria-describedby="error-auth-email">
+            <span class="field__error" id="error-auth-email" data-error-for="email"></span>
+          </label>
+
+          <label class="field">
+            <span>Senha</span>
+            <input name="password" type="password" autocomplete="current-password" aria-describedby="error-auth-password">
+            <span class="field__error" id="error-auth-password" data-error-for="password"></span>
+          </label>
+
+          <button class="button" id="auth-submit" type="submit">Entrar</button>
+
+          <p class="muted auth-footer" id="forgot-password">
+            <a href="#login">Esqueci minha senha</a>
+          </p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/checkout.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/router.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
