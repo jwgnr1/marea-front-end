@@ -235,3 +235,11 @@
     transform: none;
   }
 }
+
+@media (max-width: 640px) {
+  .admin-filter input[type="date"],
+  .admin-filter input[type="datetime-local"] {
+    width: 100%;
+    min-width: 0;
+  }
+}

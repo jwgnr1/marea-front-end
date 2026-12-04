@@ -187,6 +187,10 @@
             <span>Frete</span>
             <span id="cart-shipping"></span>
           </div>
+          <div class="summary-row" id="cart-discount-row" hidden>
+            <span>Desconto <span class="muted" id="cart-coupon-label"></span></span>
+            <span id="cart-discount"></span>
+          </div>
           <div class="summary-row summary-row--total">
             <span>Total</span>
             <span id="cart-total"></span>
@@ -198,6 +202,7 @@
               <input id="coupon" name="coupon" placeholder="MAREA10" autocomplete="off">
             </label>
             <button class="button button--secondary" type="submit">Aplicar cupom</button>
+            <p class="muted coupon__note" id="coupon-note" aria-live="polite"></p>
           </form>
 
           <a class="button" href="#checkout">Ir para o pagamento</a>
@@ -306,6 +311,10 @@
         <aside class="panel" aria-labelledby="checkout-summary-title">
           <h2 id="checkout-summary-title">Seu pedido</h2>
           <div id="checkout-summary"></div>
+          <div class="summary-row" id="checkout-discount-row" hidden>
+            <span>Desconto <span class="muted" id="checkout-coupon-label"></span></span>
+            <span id="checkout-discount"></span>
+          </div>
           <div class="summary-row summary-row--total">
             <span>Total</span>
             <span id="checkout-total"></span>
@@ -608,7 +617,7 @@
         <p class="eyebrow">Acesso exclusivo</p>
         <h2>Bem-vinda, <span id="admin-nome">administradora</span>.</h2>
         <p class="muted">
-          Gerencie produtos, categorias, pedidos, usuários e a aparência da loja.
+          Gerencie produtos, categorias, pedidos, usuários, cupons, relatórios e a aparência da loja.
           Nesta fase, os dados ficam salvos neste navegador e não são enviados para a API.
         </p>
         <a class="button button--secondary" href="#catalogo">Ver loja</a>
@@ -633,6 +642,8 @@
           <button type="button" role="tab" id="admin-tab-categorias" aria-controls="admin-panel-categorias" aria-selected="false" data-admin-tab="categorias">Categorias</button>
           <button type="button" role="tab" id="admin-tab-pedidos" aria-controls="admin-panel-pedidos" aria-selected="false" data-admin-tab="pedidos">Pedidos</button>
           <button type="button" role="tab" id="admin-tab-usuarios" aria-controls="admin-panel-usuarios" aria-selected="false" data-admin-tab="usuarios">Usuários</button>
+          <button type="button" role="tab" id="admin-tab-cupons" aria-controls="admin-panel-cupons" aria-selected="false" data-admin-tab="cupons">Cupons</button>
+          <button type="button" role="tab" id="admin-tab-relatorios" aria-controls="admin-panel-relatorios" aria-selected="false" data-admin-tab="relatorios">Relatórios</button>
         </div>
 
         <section class="admin-module" id="admin-panel-dashboard" role="tabpanel" aria-labelledby="admin-tab-dashboard" data-admin-panel="dashboard">
@@ -759,29 +770,36 @@
 
               <div class="field-row">
                 <label class="field">
+                  <span>Preço de custo (R$)</span>
+                  <input id="admin-produto-preco-custo" name="precoCusto" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="admin-produto-preco-custo-erro">
+                  <span class="field__error" id="admin-produto-preco-custo-erro"></span>
+                  <span class="muted">Uso interno nos relatórios; não aparece na loja.</span>
+                </label>
+                <label class="field">
                   <span>Estoque sem variações</span>
                   <input id="admin-produto-estoque" name="estoque" type="number" min="0" step="1" inputmode="numeric" aria-describedby="admin-produto-estoque-erro">
                   <span class="field__error" id="admin-produto-estoque-erro"></span>
                 </label>
-                <div class="field image-field">
-                  <span>Imagem do produto</span>
-                  <div class="image-picker" id="admin-produto-imagem-picker">
-                    <div class="image-picker__preview">
-                      <img id="admin-produto-imagem-preview" alt="Prévia da imagem do produto" width="120" height="180">
-                    </div>
-                    <div class="image-picker__body">
-                      <p class="image-picker__status" id="admin-produto-imagem-status">Nenhuma imagem selecionada.</p>
-                      <div class="image-picker__actions">
-                        <label class="button button--secondary button--small" for="admin-produto-arquivo">Escolher imagem</label>
-                        <input class="sr-only" id="admin-produto-arquivo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" aria-describedby="admin-produto-imagem-erro">
-                        <button class="button button--ghost button--small" id="admin-produto-imagem-remover" type="button" hidden>Remover imagem</button>
-                      </div>
-                      <p class="muted image-picker__hint">JPG, PNG, WebP, GIF ou AVIF, até 8 MB. A foto fica salva neste navegador.</p>
-                    </div>
+              </div>
+
+              <div class="field image-field">
+                <span>Imagem do produto</span>
+                <div class="image-picker" id="admin-produto-imagem-picker">
+                  <div class="image-picker__preview">
+                    <img id="admin-produto-imagem-preview" alt="Prévia da imagem do produto" width="120" height="180">
                   </div>
-                  <input type="hidden" id="admin-produto-imagem" name="imagemUrl">
-                  <span class="field__error" id="admin-produto-imagem-erro"></span>
+                  <div class="image-picker__body">
+                    <p class="image-picker__status" id="admin-produto-imagem-status">Nenhuma imagem selecionada.</p>
+                    <div class="image-picker__actions">
+                      <label class="button button--secondary button--small" for="admin-produto-arquivo">Escolher imagem</label>
+                      <input class="sr-only" id="admin-produto-arquivo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" aria-describedby="admin-produto-imagem-erro">
+                      <button class="button button--ghost button--small" id="admin-produto-imagem-remover" type="button" hidden>Remover imagem</button>
+                    </div>
+                    <p class="muted image-picker__hint">JPG, PNG, WebP, GIF ou AVIF, até 8 MB. A foto fica salva neste navegador.</p>
+                  </div>
                 </div>
+                <input type="hidden" id="admin-produto-imagem" name="imagemUrl">
+                <span class="field__error" id="admin-produto-imagem-erro"></span>
               </div>
 
               <label class="field">
@@ -1058,6 +1076,165 @@
               </div>
             </form>
           </div>
+        </section>
+
+        <section class="admin-module" id="admin-panel-cupons" role="tabpanel" aria-labelledby="admin-tab-cupons" data-admin-panel="cupons" hidden>
+          <div class="admin-toolbar">
+            <div class="admin-filters">
+              <label class="field admin-search">
+                <span class="sr-only">Buscar cupons por código</span>
+                <input id="admin-cupons-busca" type="search" placeholder="Buscar por código" autocomplete="off">
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Filtrar por status do cupom</span>
+                <select id="admin-cupons-ativo">
+                  <option value="">Todos os status</option>
+                  <option value="true">Ativos</option>
+                  <option value="false">Inativos</option>
+                </select>
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Filtrar por vigência</span>
+                <select id="admin-cupons-vigente">
+                  <option value="">Todas as vigências</option>
+                  <option value="true">Vigentes</option>
+                  <option value="false">Não vigentes</option>
+                </select>
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Criado a partir de</span>
+                <input id="admin-cupons-de" type="date" aria-label="Criado a partir de">
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Criado até</span>
+                <input id="admin-cupons-ate" type="date" aria-label="Criado até">
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Ordenar cupons</span>
+                <select id="admin-cupons-ordem">
+                  <option value="criadoEm,desc">Mais recentes</option>
+                  <option value="codigo,asc">Código (A-Z)</option>
+                  <option value="fimEm,asc">Fim da vigência</option>
+                  <option value="quantidadeUsada,desc">Mais usados</option>
+                </select>
+              </label>
+            </div>
+            <p class="admin-count" id="admin-cupons-resumo"></p>
+            <button class="button button--small" id="admin-cupom-new" type="button">Novo cupom</button>
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Código</th>
+                  <th scope="col">Desconto</th>
+                  <th scope="col">Vigência</th>
+                  <th scope="col">Usos</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="admin-cupons-lista"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="admin-cupons-vazio" hidden>Nenhum cupom encontrado com os filtros atuais.</p>
+
+          <div class="panel admin-editor" id="admin-cupom-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Cupom</p>
+                <h2 id="admin-cupom-titulo">Novo cupom</h2>
+              </div>
+            </div>
+
+            <form id="admin-cupom-form" novalidate>
+              <input type="hidden" id="admin-cupom-id">
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Código</span>
+                  <input id="admin-cupom-codigo" name="codigo" maxlength="40" autocomplete="off" spellcheck="false" aria-describedby="admin-cupom-codigo-erro">
+                  <span class="field__error" id="admin-cupom-codigo-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Descrição</span>
+                  <input id="admin-cupom-descricao" name="descricao" maxlength="255" autocomplete="off">
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Tipo de desconto</span>
+                  <select id="admin-cupom-tipo" name="tipoDesconto" aria-describedby="admin-cupom-tipo-erro">
+                    <option value="PERCENTUAL">Percentual (%)</option>
+                    <option value="VALOR_FIXO">Valor fixo (R$)</option>
+                  </select>
+                  <span class="field__error" id="admin-cupom-tipo-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Valor do desconto</span>
+                  <input id="admin-cupom-valor" name="valor" type="number" min="0.01" step="0.01" inputmode="decimal" aria-describedby="admin-cupom-valor-erro">
+                  <span class="field__error" id="admin-cupom-valor-erro"></span>
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Início (opcional)</span>
+                  <input id="admin-cupom-inicio" name="inicioEm" type="datetime-local" aria-describedby="admin-cupom-inicio-erro">
+                  <span class="field__error" id="admin-cupom-inicio-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Fim da vigência</span>
+                  <input id="admin-cupom-fim" name="fimEm" type="datetime-local" aria-describedby="admin-cupom-fim-erro">
+                  <span class="field__error" id="admin-cupom-fim-erro"></span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Quantidade máxima de usos (vazio = ilimitado)</span>
+                <input id="admin-cupom-quantidade" name="quantidadeMaxima" type="number" min="1" step="1" inputmode="numeric" aria-describedby="admin-cupom-quantidade-erro">
+                <span class="field__error" id="admin-cupom-quantidade-erro"></span>
+              </label>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Salvar cupom</button>
+                <button class="button button--ghost" id="admin-cupom-cancelar" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="admin-module" id="admin-panel-relatorios" role="tabpanel" aria-labelledby="admin-tab-relatorios" data-admin-panel="relatorios" hidden>
+          <div class="admin-toolbar">
+            <div class="admin-filters">
+              <label class="field admin-filter">
+                <span class="sr-only">Tipo de relatório</span>
+                <select id="admin-relatorio-tipo">
+                  <option value="vendas">Vendas</option>
+                  <option value="clientes">Clientes</option>
+                  <option value="lucros">Lucros</option>
+                </select>
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Início do período</span>
+                <input id="admin-relatorio-inicio" type="date" aria-label="Início do período">
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Fim do período</span>
+                <input id="admin-relatorio-fim" type="date" aria-label="Fim do período">
+              </label>
+              <label class="field admin-filter" id="admin-relatorio-status-wrap">
+                <span class="sr-only">Filtrar por status</span>
+                <select id="admin-relatorio-status"></select>
+              </label>
+            </div>
+            <button class="button button--small" id="admin-relatorio-gerar" type="button">Gerar relatório</button>
+          </div>
+
+          <p class="field__error" id="admin-relatorio-erro" role="alert"></p>
+          <div id="admin-relatorio-resultado"></div>
         </section>
       </div>
 

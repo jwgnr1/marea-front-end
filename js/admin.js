@@ -26,7 +26,22 @@
   var productFilters = { search: "", category: "", status: "" };
   var orderFilter = "";
   var userSearch = "";
-  var editing = { product: null, category: null, order: null, user: null };
+  var couponFilters = {
+    codigo: "",
+    ativo: "",
+    vigente: "",
+    criadoDe: "",
+    criadoAte: "",
+    sort: "criadoEm,desc"
+  };
+  var reportState = { tipo: "vendas", inicio: "", fim: "", status: "" };
+  var editing = {
+    product: null,
+    category: null,
+    order: null,
+    user: null,
+    coupon: null
+  };
   var productImage = { file: null, dataUrl: null, removing: false, savedRef: "" };
   var colorImages = {};
   var originalColorImages = [];
@@ -169,6 +184,7 @@
     els.productSlug = byId("admin-produto-slug");
     els.productCategory = byId("admin-produto-categoria");
     els.productPrice = byId("admin-produto-preco");
+    els.productCost = byId("admin-produto-preco-custo");
     els.productStock = byId("admin-produto-estoque");
     els.productImage = byId("admin-produto-imagem");
     els.productImageInput = byId("admin-produto-arquivo");
@@ -189,6 +205,7 @@
       slug: errorEntry("admin-produto-slug-erro", "admin-produto-slug"),
       categoria: errorEntry("admin-produto-categoria-erro", "admin-produto-categoria"),
       preco: errorEntry("admin-produto-preco-erro", "admin-produto-preco"),
+      precoCusto: errorEntry("admin-produto-preco-custo-erro", "admin-produto-preco-custo"),
       estoque: errorEntry("admin-produto-estoque-erro", "admin-produto-estoque"),
       imagem: errorEntry("admin-produto-imagem-erro", "admin-produto-imagem"),
       cores: errorEntry("admin-produto-cores-erro", null),
@@ -257,6 +274,47 @@
       email: errorEntry("admin-admin-email-erro", "admin-admin-email"),
       senha: errorEntry("admin-admin-senha-erro", "admin-admin-senha")
     };
+
+    els.couponSearch = byId("admin-cupons-busca");
+    els.couponActiveFilter = byId("admin-cupons-ativo");
+    els.couponValidFilter = byId("admin-cupons-vigente");
+    els.couponFromFilter = byId("admin-cupons-de");
+    els.couponToFilter = byId("admin-cupons-ate");
+    els.couponSort = byId("admin-cupons-ordem");
+    els.couponSummary = byId("admin-cupons-resumo");
+    els.couponList = byId("admin-cupons-lista");
+    els.couponEmpty = byId("admin-cupons-vazio");
+    els.couponNew = byId("admin-cupom-new");
+    els.couponEditor = byId("admin-cupom-editor");
+    els.couponTitle = byId("admin-cupom-titulo");
+    els.couponForm = byId("admin-cupom-form");
+    els.couponId = byId("admin-cupom-id");
+    els.couponCode = byId("admin-cupom-codigo");
+    els.couponDescription = byId("admin-cupom-descricao");
+    els.couponType = byId("admin-cupom-tipo");
+    els.couponValue = byId("admin-cupom-valor");
+    els.couponStart = byId("admin-cupom-inicio");
+    els.couponEnd = byId("admin-cupom-fim");
+    els.couponQuantity = byId("admin-cupom-quantidade");
+    els.couponCancel = byId("admin-cupom-cancelar");
+
+    els.couponErrors = {
+      codigo: errorEntry("admin-cupom-codigo-erro", "admin-cupom-codigo"),
+      tipoDesconto: errorEntry("admin-cupom-tipo-erro", "admin-cupom-tipo"),
+      valor: errorEntry("admin-cupom-valor-erro", "admin-cupom-valor"),
+      inicioEm: errorEntry("admin-cupom-inicio-erro", "admin-cupom-inicio"),
+      fimEm: errorEntry("admin-cupom-fim-erro", "admin-cupom-fim"),
+      quantidadeMaxima: errorEntry("admin-cupom-quantidade-erro", "admin-cupom-quantidade")
+    };
+
+    els.reportType = byId("admin-relatorio-tipo");
+    els.reportStart = byId("admin-relatorio-inicio");
+    els.reportEnd = byId("admin-relatorio-fim");
+    els.reportStatus = byId("admin-relatorio-status");
+    els.reportStatusWrap = byId("admin-relatorio-status-wrap");
+    els.reportGenerate = byId("admin-relatorio-gerar");
+    els.reportError = byId("admin-relatorio-erro");
+    els.reportResult = byId("admin-relatorio-resultado");
   }
 
   /* Abas ------------------------------------------------------------------- */
@@ -294,7 +352,8 @@
       stat(summary.produtos, "produtos", summary.publicados + " publicados") +
       stat(summary.categorias, "categorias", summary.categoriasAtivas + " ativas") +
       stat(summary.pedidos, "pedidos", summary.aguardando + " aguardando") +
-      stat(summary.usuarios, "usuários", summary.usuariosAtivos + " ativos");
+      stat(summary.usuarios, "usuários", summary.usuariosAtivos + " ativos") +
+      stat(summary.cupons, "cupons", summary.cuponsVigentes + " vigentes");
   }
 
   /* Dashboard -------------------------------------------------------------- */
@@ -334,7 +393,8 @@
       stat(money(receita), "em pedidos", "exceto cancelados") +
       stat(summary.publicados, "produtos publicados", summary.produtos + " cadastrados") +
       stat(semEstoque.length, "sem estoque", "produtos publicados") +
-      stat(summary.usuarios, "usuários", summary.usuariosAtivos + " ativos");
+      stat(summary.usuarios, "usuários", summary.usuariosAtivos + " ativos") +
+      stat(summary.cuponsVigentes, "cupons vigentes", summary.cupons + " cadastrados");
 
     els.dashboardStatus.innerHTML = data.ORDER_STATUS.map(function (status) {
       var count = orders.filter(function (order) {
@@ -852,6 +912,7 @@
     els.productName.value = product ? product.nome : "";
     els.productSlug.value = product ? product.slug : "";
     els.productPrice.value = product ? product.preco : "";
+    els.productCost.value = product ? product.precoCusto : "";
     els.productStock.value = product ? product.estoque : 0;
     els.productImage.value = initialImage;
     els.productImageInput.value = "";
@@ -948,6 +1009,7 @@
           slug: els.productSlug.value,
           categoriaId: Number(els.productCategory.value),
           preco: els.productPrice.value,
+          precoCusto: els.productCost.value,
           estoque: els.productStock.value,
           imagemUrl: image.value,
           imagensPorCor: colorResult.images,
@@ -1283,7 +1345,9 @@
       '<div class="admin-order__totals">' +
         '<div class="summary-row"><span>Subtotal</span><span>' + money(order.subtotal) + "</span></div>" +
         '<div class="summary-row"><span>Frete</span><span>' + (order.frete ? money(order.frete) : "Grátis") + "</span></div>" +
-        '<div class="summary-row"><span>Desconto</span><span>' + (order.desconto ? "− " + money(order.desconto) : "—") + "</span></div>" +
+        '<div class="summary-row"><span>Desconto' +
+          (order.cupomCodigo ? ' <span class="muted">(' + escapeHTML(order.cupomCodigo) + ")</span>" : "") +
+          "</span><span>" + (order.desconto ? "− " + money(order.desconto) : "—") + "</span></div>" +
         '<div class="summary-row summary-row--total"><span>Total</span><span>' + money(order.total) + "</span></div>" +
       "</div>" +
       '<div class="admin-order__tracking">' +
@@ -1511,6 +1575,450 @@
     });
   }
 
+  /* Cupons ----------------------------------------------------------------- */
+
+  function pad2(value) {
+    return String(value).padStart(2, "0");
+  }
+
+  function toDateTimeInput(value) {
+    if (!value) return "";
+
+    var date = new Date(value);
+    if (!isFinite(date.getTime())) return "";
+
+    return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" +
+      pad2(date.getDate()) + "T" + pad2(date.getHours()) + ":" +
+      pad2(date.getMinutes());
+  }
+
+  function toDateInput(value) {
+    var date = value instanceof Date ? value : new Date(value);
+    if (!isFinite(date.getTime())) return "";
+
+    return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" +
+      pad2(date.getDate());
+  }
+
+  function dateInputToIso(value, endOfDay) {
+    var text = String(value || "").trim();
+    if (!text) return "";
+
+    var date = new Date(text + (endOfDay ? "T23:59:59.999" : "T00:00:00.000"));
+    return isFinite(date.getTime()) ? date.toISOString() : "";
+  }
+
+  function couponDiscountLabel(coupon) {
+    return coupon.tipoDesconto === "PERCENTUAL"
+      ? (Number(coupon.valor) || 0) + "%"
+      : money(coupon.valor);
+  }
+
+  function couponUsageLabel(coupon) {
+    var usados = Number(coupon.quantidadeUsada) || 0;
+
+    if (coupon.quantidadeMaxima == null) {
+      return usados + " usos";
+    }
+
+    return usados + " de " + coupon.quantidadeMaxima +
+      " (" + data.couponUsosRestantes(coupon) + " restantes)";
+  }
+
+  function couponRow(coupon) {
+    var vigente = data.couponVigente(coupon);
+    var status = flagBadge(coupon.ativo, "Ativo", "Inativo") + " " +
+      flagBadge(vigente, "Vigente", "Não vigente");
+    var inicio = coupon.inicioEm ? formatDate(coupon.inicioEm, true) : "Imediato";
+
+    return "<tr>" +
+      "<td>" +
+        "<strong>" + escapeHTML(coupon.codigo) + "</strong>" +
+        '<span class="admin-table__sub">' + escapeHTML(coupon.descricao || "Sem descrição") + "</span>" +
+      "</td>" +
+      "<td>" + escapeHTML(couponDiscountLabel(coupon)) + "</td>" +
+      "<td>" + escapeHTML(inicio) + " até " + escapeHTML(formatDate(coupon.fimEm, true)) + "</td>" +
+      "<td>" + escapeHTML(couponUsageLabel(coupon)) + "</td>" +
+      '<td><div class="admin-table__badges">' + status + "</div></td>" +
+      '<td><div class="admin-table__actions">' +
+        '<button type="button" class="button button--ghost button--small" data-coupon-action="edit" data-coupon-id="' + coupon.id + '">Editar</button>' +
+        '<button type="button" class="button button--ghost button--small" data-coupon-action="toggle" data-coupon-id="' + coupon.id + '">' +
+          (coupon.ativo ? "Desativar" : "Ativar") +
+        "</button>" +
+        '<button type="button" class="button button--ghost button--small admin-danger" data-coupon-action="delete" data-coupon-id="' + coupon.id + '">Excluir</button>' +
+      "</div></td>" +
+    "</tr>";
+  }
+
+  function renderCoupons() {
+    if (!els.couponList) return;
+
+    var all = data.getCoupons();
+    var list;
+
+    try {
+      list = data.listCoupons({
+        codigo: couponFilters.codigo,
+        ativo: couponFilters.ativo,
+        vigente: couponFilters.vigente,
+        criadoDe: dateInputToIso(couponFilters.criadoDe, false),
+        criadoAte: dateInputToIso(couponFilters.criadoAte, true),
+        sort: couponFilters.sort
+      });
+    } catch (erro) {
+      els.couponSummary.textContent = erro.message || "Não foi possível filtrar os cupons.";
+      els.couponEmpty.hidden = true;
+      els.couponList.innerHTML = "";
+      return;
+    }
+
+    els.couponSummary.textContent = list.length + " de " + all.length + " cupons";
+    els.couponEmpty.hidden = list.length > 0;
+    els.couponList.innerHTML = list.map(couponRow).join("");
+  }
+
+  function openCoupon(id) {
+    var coupon = id != null ? data.getCoupon(id) : null;
+
+    editing.coupon = coupon ? coupon.id : null;
+    els.couponForm.reset();
+    clearErrors(els.couponErrors);
+
+    els.couponId.value = coupon ? coupon.id : "";
+    els.couponTitle.textContent = coupon ? "Editar cupom" : "Novo cupom";
+    els.couponCode.value = coupon ? coupon.codigo : "";
+    els.couponDescription.value = coupon ? coupon.descricao : "";
+    els.couponType.value = coupon ? coupon.tipoDesconto : "PERCENTUAL";
+    els.couponValue.value = coupon ? coupon.valor : "";
+    els.couponStart.value = coupon ? toDateTimeInput(coupon.inicioEm) : "";
+    els.couponEnd.value = coupon ? toDateTimeInput(coupon.fimEm) : "";
+    els.couponQuantity.value = coupon && coupon.quantidadeMaxima != null
+      ? coupon.quantidadeMaxima
+      : "";
+
+    els.couponEditor.hidden = false;
+    focus(els.couponCode);
+    scrollTo(els.couponEditor);
+  }
+
+  function closeCoupon() {
+    if (!els.couponEditor) return;
+
+    editing.coupon = null;
+    els.couponEditor.hidden = true;
+    els.couponForm.reset();
+    clearErrors(els.couponErrors);
+  }
+
+  function onCouponSubmit(event) {
+    event.preventDefault();
+    clearErrors(els.couponErrors);
+
+    var start = els.couponStart.value
+      ? new Date(els.couponStart.value).toISOString()
+      : null;
+    var end = els.couponEnd.value
+      ? new Date(els.couponEnd.value).toISOString()
+      : "";
+
+    try {
+      data.saveCoupon({
+        id: els.couponId.value ? Number(els.couponId.value) : null,
+        codigo: els.couponCode.value,
+        descricao: els.couponDescription.value,
+        tipoDesconto: els.couponType.value,
+        valor: els.couponValue.value,
+        inicioEm: start,
+        fimEm: end,
+        quantidadeMaxima: els.couponQuantity.value === ""
+          ? null
+          : els.couponQuantity.value
+      });
+    } catch (erro) {
+      showError(els.couponErrors, erro.field || "codigo",
+        erro.message || "Não foi possível salvar o cupom.");
+      return;
+    }
+
+    var wasEditing = Boolean(editing.coupon);
+    closeCoupon();
+    renderAll();
+    toast(wasEditing ? "Cupom atualizado." : "Cupom criado.");
+  }
+
+  function onCouponListClick(event) {
+    var button = event.target.closest("[data-coupon-action]");
+    if (!button) return;
+
+    var id = Number(button.getAttribute("data-coupon-id"));
+    var action = button.getAttribute("data-coupon-action");
+    var coupon = data.getCoupon(id);
+
+    if (!coupon) return;
+
+    if (action === "edit") {
+      openCoupon(id);
+      return;
+    }
+
+    try {
+      if (action === "toggle") {
+        data.setCouponActive(id, !coupon.ativo);
+        toast(coupon.ativo ? "Cupom desativado." : "Cupom ativado.");
+        return;
+      }
+
+      if (action === "delete") {
+        if (!window.confirm("Excluir definitivamente o cupom " + coupon.codigo + "?")) {
+          return;
+        }
+
+        data.deleteCoupon(id);
+        closeCoupon();
+        renderAll();
+        toast("Cupom excluído.");
+      }
+    } catch (erro) {
+      toast(erro.message || "Não foi possível alterar o cupom.");
+    }
+  }
+
+  /* Relatórios ------------------------------------------------------------- */
+
+  function reportStat(value, label, note) {
+    return '<span class="admin-stat admin-stat--dashboard">' +
+      "<strong>" + value + "</strong>" +
+      "<span>" + label + "</span>" +
+      "<small>" + note + "</small>" +
+      "</span>";
+  }
+
+  function reportTable(headers, rows, emptyText) {
+    if (!rows.length) {
+      return '<p class="muted">' + escapeHTML(emptyText) + "</p>";
+    }
+
+    return '<div class="admin-table-wrap"><table class="admin-table"><thead><tr>' +
+      headers.map(function (header) {
+        return '<th scope="col">' + escapeHTML(header) + "</th>";
+      }).join("") +
+      "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
+  }
+
+  function ensureReportDefaults() {
+    if (!els.reportStart || !els.reportEnd) return;
+
+    if (!reportState.inicio) {
+      var start = new Date();
+      start.setDate(start.getDate() - 29);
+      reportState.inicio = toDateInput(start);
+      els.reportStart.value = reportState.inicio;
+    }
+
+    if (!reportState.fim) {
+      reportState.fim = toDateInput(new Date());
+      els.reportEnd.value = reportState.fim;
+    }
+  }
+
+  function fillReportStatus() {
+    if (!els.reportStatus) return;
+
+    els.reportStatus.innerHTML = '<option value="">Todos os status de venda</option>' +
+      data.ORDER_STATUS.map(function (status) {
+        return '<option value="' + status + '">' + escapeHTML(statusLabel(status)) + "</option>";
+      }).join("");
+
+    els.reportStatus.value = reportState.status;
+  }
+
+  function reportPeriod() {
+    var inicio = els.reportStart.value;
+    var fim = els.reportEnd.value;
+
+    if (!inicio || !fim) {
+      throw { message: "Informe as duas datas do período (início e fim)" };
+    }
+
+    var start = dateInputToIso(inicio, false);
+    var end = dateInputToIso(fim, true);
+
+    if (!start || !end) {
+      throw { message: "Informe datas válidas para o período" };
+    }
+
+    if (new Date(start).getTime() > new Date(end).getTime()) {
+      throw { message: "A data inicial não pode ser posterior à data final" };
+    }
+
+    reportState.inicio = inicio;
+    reportState.fim = fim;
+
+    return { inicio: start, fim: end };
+  }
+
+  function renderVendasReport(report) {
+    var statusRows = report.porStatus.map(function (entry) {
+      return "<tr><td>" + statusBadge(entry.status) + "</td><td>" +
+        entry.pedidos + "</td><td>" + money(entry.receita) + "</td></tr>";
+    });
+
+    var dayRows = report.porDia.map(function (entry) {
+      return "<tr><td>" + escapeHTML(new Date(entry.data + "T00:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC" })) +
+        "</td><td>" + entry.pedidos + "</td><td>" + money(entry.receita) + "</td></tr>";
+    });
+
+    var productRows = report.produtosMaisVendidos.map(function (entry) {
+      return "<tr><td><strong>" + escapeHTML(entry.produtoNome) + "</strong>" +
+        '<span class="admin-table__sub">' + escapeHTML(entry.sku || "Sem SKU") + "</span></td>" +
+        "<td>" + entry.quantidade + "</td><td>" + money(entry.receita) + "</td></tr>";
+    });
+
+    return '<div class="admin-report">' +
+      '<div class="admin-dashboard__stats">' +
+        reportStat(report.totalPedidos, "pedidos", report.totalItens + " itens vendidos") +
+        reportStat(money(report.receitaTotal), "receita total", "soma dos pedidos") +
+        reportStat(money(report.ticketMedio), "ticket médio", "por pedido") +
+        reportStat(money(report.descontos), "descontos", "cupons aplicados") +
+      "</div>" +
+      '<div class="admin-dashboard__grid">' +
+        '<section class="admin-dashboard__card"><h3>Pedidos por status</h3>' +
+          reportTable(["Status", "Pedidos", "Receita"], statusRows, "Nenhum pedido no período.") +
+        "</section>" +
+        '<section class="admin-dashboard__card"><h3>Vendas por dia</h3>' +
+          reportTable(["Dia", "Pedidos", "Receita"], dayRows, "Nenhuma venda no período.") +
+        "</section>" +
+      "</div>" +
+      '<section class="admin-dashboard__card"><h3>Produtos mais vendidos</h3>' +
+        reportTable(["Produto", "Quantidade", "Receita"], productRows, "Nenhum item vendido no período.") +
+      "</section>" +
+    "</div>";
+  }
+
+  function renderClientesReport(report) {
+    var dayRows = report.porDia.map(function (entry) {
+      return "<tr><td>" + escapeHTML(new Date(entry.data + "T00:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC" })) +
+        "</td><td>" + entry.cadastros + "</td></tr>";
+    });
+
+    var rows = report.clientes.map(function (cliente) {
+      return "<tr><td><strong>" + escapeHTML(cliente.nome) + "</strong></td>" +
+        "<td>" + escapeHTML(cliente.email) + "</td>" +
+        "<td>" + escapeHTML(cliente.telefone || "—") + "</td>" +
+        "<td>" + flagBadge(cliente.ativo, "Ativo", "Inativo") + "</td>" +
+        "<td>" + formatDate(cliente.criadoEm, true) + "</td></tr>";
+    });
+
+    return '<div class="admin-report">' +
+      '<div class="admin-dashboard__stats">' +
+        reportStat(report.novosCadastros, "novos cadastros", "no período") +
+        reportStat(report.totalClientes, "clientes", report.clientesAtivos + " ativos") +
+        reportStat(report.clientesInativos, "inativos", "sem acesso") +
+      "</div>" +
+      '<div class="admin-dashboard__grid">' +
+        '<section class="admin-dashboard__card"><h3>Novos clientes por dia</h3>' +
+          reportTable(["Dia", "Cadastros"], dayRows, "Nenhum cadastro no período.") +
+        "</section>" +
+        '<section class="admin-dashboard__card"><h3>Resumo</h3>' +
+          '<p class="muted">O relatório considera apenas usuários com perfil CLIENTE.</p>' +
+          '<p class="muted">Clientes ativos: ' + report.clientesAtivos +
+          " · inativos: " + report.clientesInativos + ".</p>" +
+        "</section>" +
+      "</div>" +
+      '<section class="admin-dashboard__card"><h3>Novos cadastros no período</h3>' +
+        reportTable(["Nome", "E-mail", "Telefone", "Status", "Cadastro"], rows,
+          "Nenhum cliente cadastrado no período.") +
+      "</section>" +
+    "</div>";
+  }
+
+  function renderLucrosReport(report) {
+    var productRows = report.porProduto.map(function (entry) {
+      return "<tr><td><strong>" + escapeHTML(entry.produtoNome) + "</strong>" +
+        '<span class="admin-table__sub">' + escapeHTML(entry.sku || "Sem SKU") + "</span></td>" +
+        "<td>" + entry.quantidade + "</td>" +
+        "<td>" + money(entry.receita) + "</td>" +
+        "<td>" + money(entry.custo) + "</td>" +
+        "<td>" + money(entry.lucro) + "</td></tr>";
+    });
+
+    var dayRows = report.porDia.map(function (entry) {
+      return "<tr><td>" + escapeHTML(new Date(entry.data + "T00:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC" })) +
+        "</td><td>" + money(entry.receita) + "</td>" +
+        "<td>" + money(entry.custo) + "</td>" +
+        "<td>" + money(entry.descontos) + "</td>" +
+        "<td>" + money(entry.lucro) + "</td></tr>";
+    });
+
+    return '<div class="admin-report">' +
+      '<div class="admin-dashboard__stats">' +
+        reportStat(money(report.lucroBruto), "lucro bruto", report.margemBrutaPercentual + "% de margem") +
+        reportStat(money(report.receitaItens), "receita dos itens", "sem frete") +
+        reportStat(money(report.custoItens), "custo dos itens", "preço de custo × quantidade") +
+        reportStat(money(report.descontos), "descontos", "cupons aplicados") +
+      "</div>" +
+      '<div class="admin-dashboard__grid">' +
+        '<section class="admin-dashboard__card"><h3>Lucro por dia</h3>' +
+          reportTable(["Dia", "Receita", "Custo", "Descontos", "Lucro"], dayRows,
+            "Nenhum pedido no período.") +
+        "</section>" +
+        '<section class="admin-dashboard__card"><h3>Composição do resultado</h3>' +
+          '<p class="muted">Receita dos itens: ' + money(report.receitaItens) + "</p>" +
+          '<p class="muted">Custo dos itens: ' + money(report.custoItens) + "</p>" +
+          '<p class="muted">Descontos: ' + money(report.descontos) + "</p>" +
+          '<p class="muted">Frete arrecadado: ' + money(report.freteArrecadado) + "</p>" +
+          '<p class="muted">Lucro bruto: ' + money(report.lucroBruto) + "</p>" +
+        "</section>" +
+      "</div>" +
+      '<section class="admin-dashboard__card"><h3>Lucro por produto</h3>' +
+        reportTable(["Produto", "Qtd.", "Receita", "Custo", "Lucro"], productRows,
+          "Nenhum item vendido no período.") +
+      "</section>" +
+    "</div>";
+  }
+
+  function renderReport() {
+    if (!els.reportResult) return;
+
+    ensureReportDefaults();
+
+    reportState.tipo = els.reportType.value || "vendas";
+    reportState.status = els.reportStatus.value || "";
+
+    var showStatus = reportState.tipo !== "clientes";
+    els.reportStatusWrap.hidden = !showStatus;
+    els.reportStatus.disabled = !showStatus;
+
+    if (els.reportError) els.reportError.textContent = "";
+
+    try {
+      var period = reportPeriod();
+
+      if (reportState.tipo === "clientes") {
+        els.reportResult.innerHTML = renderClientesReport(
+          data.getClientesReport(period.inicio, period.fim)
+        );
+        return;
+      }
+
+      if (reportState.tipo === "lucros") {
+        els.reportResult.innerHTML = renderLucrosReport(
+          data.getLucrosReport(period.inicio, period.fim, reportState.status)
+        );
+        return;
+      }
+
+      els.reportResult.innerHTML = renderVendasReport(
+        data.getVendasReport(period.inicio, period.fim, reportState.status)
+      );
+    } catch (erro) {
+      els.reportResult.innerHTML = "";
+      if (els.reportError) {
+        els.reportError.textContent = erro.message || "Não foi possível gerar o relatório.";
+      }
+    }
+  }
+
   /* Eventos ---------------------------------------------------------------- */
 
   function bind() {
@@ -1689,6 +2197,61 @@
     els.adminForm.addEventListener("submit", onAdminSubmit);
     els.adminCancel.addEventListener("click", closeAdminForm);
 
+    els.couponSearch.addEventListener("input", function () {
+      couponFilters.codigo = els.couponSearch.value.trim();
+      renderCoupons();
+    });
+
+    els.couponActiveFilter.addEventListener("change", function () {
+      couponFilters.ativo = els.couponActiveFilter.value;
+      renderCoupons();
+    });
+
+    els.couponValidFilter.addEventListener("change", function () {
+      couponFilters.vigente = els.couponValidFilter.value;
+      renderCoupons();
+    });
+
+    els.couponFromFilter.addEventListener("change", function () {
+      couponFilters.criadoDe = els.couponFromFilter.value;
+      renderCoupons();
+    });
+
+    els.couponToFilter.addEventListener("change", function () {
+      couponFilters.criadoAte = els.couponToFilter.value;
+      renderCoupons();
+    });
+
+    els.couponSort.addEventListener("change", function () {
+      couponFilters.sort = els.couponSort.value;
+      renderCoupons();
+    });
+
+    els.couponNew.addEventListener("click", function () {
+      openCoupon(null);
+    });
+
+    els.couponForm.addEventListener("submit", onCouponSubmit);
+    els.couponCancel.addEventListener("click", closeCoupon);
+    els.couponList.addEventListener("click", onCouponListClick);
+
+    fillReportStatus();
+
+    els.reportType.addEventListener("change", function () {
+      reportState.tipo = els.reportType.value;
+      renderReport();
+    });
+
+    els.reportStatus.addEventListener("change", function () {
+      reportState.status = els.reportStatus.value;
+      renderReport();
+    });
+
+    els.reportStart.addEventListener("change", renderReport);
+    els.reportEnd.addEventListener("change", renderReport);
+
+    els.reportGenerate.addEventListener("click", renderReport);
+
     document.addEventListener("keydown", function (event) {
       // Escape fecha apenas a leitura de pedido; editores preservam o que foi digitado.
       if (event.key === "Escape" && editing.order != null) closeOrder();
@@ -1706,6 +2269,8 @@
     renderCategories();
     renderOrders();
     renderUsers();
+    renderCoupons();
+    renderReport();
     renderOrderDetail();
   }
 

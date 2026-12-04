@@ -533,7 +533,9 @@
       '<div class="admin-order__totals">' +
         '<div class="summary-row"><span>Subtotal</span><span>' + money(order.subtotal) + "</span></div>" +
         '<div class="summary-row"><span>Frete</span><span>' + (order.frete ? money(order.frete) : "Grátis") + "</span></div>" +
-        '<div class="summary-row"><span>Desconto</span><span>' + (order.desconto ? "− " + money(order.desconto) : "—") + "</span></div>" +
+        '<div class="summary-row"><span>Desconto' +
+          (order.cupomCodigo ? ' <span class="muted">(' + escapeHTML(order.cupomCodigo) + ")</span>" : "") +
+          "</span><span>" + (order.desconto ? "− " + money(order.desconto) : "—") + "</span></div>" +
         '<div class="summary-row summary-row--total"><span>Total</span><span>' + money(order.total) + "</span></div>" +
       "</div>";
 

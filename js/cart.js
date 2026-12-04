@@ -1,7 +1,7 @@
 (function (Marea) {
   "use strict";
 
-  const { COUPONS, store, ui } = Marea;
+  const { store, ui } = Marea;
 
   function init() {
     const items = document.querySelector("#cart-items");
@@ -32,14 +32,21 @@
       event.preventDefault();
 
       const input = document.querySelector("#coupon");
-      const { valid, code } = store.applyCoupon(input.value);
-      const discount = Math.round((COUPONS[code] || 0) * 100);
-      const exampleCode = Object.keys(COUPONS)[0];
+      const result = store.applyCoupon(input.value);
+      const note = document.querySelector("#coupon-note");
+
+      if (note) {
+        note.textContent = result.valid
+          ? "Cupom " + result.code + " aplicado: " + ui.formatBRL(result.discount) + " de desconto."
+          : (result.message || "Cupom inválido.");
+      }
+
+      if (result.valid) input.value = result.code;
 
       ui.showToast(
-        valid
-          ? `Cupom aplicado: ${discount}% de desconto`
-          : `Cupom inválido. Tente ${exampleCode}`
+        result.valid
+          ? "Cupom aplicado: " + ui.formatBRL(result.discount) + " de desconto"
+          : (result.message || "Cupom inválido.")
       );
     });
   }

@@ -361,6 +361,27 @@
       "#cart-shipping",
       totals.shipping ? formatBRL(totals.shipping) : "Grátis"
     );
+    const discountRow = select("#cart-discount-row");
+    if (discountRow) {
+      discountRow.hidden = !(totals.discount > 0);
+    }
+
+    setText("#cart-coupon-label", totals.coupon ? "(" + totals.coupon + ")" : "");
+    setText("#cart-discount", totals.discount > 0 ? "-" + formatBRL(totals.discount) : "");
+
+    const checkoutDiscountRow = select("#checkout-discount-row");
+    if (checkoutDiscountRow) {
+      checkoutDiscountRow.hidden = !(totals.discount > 0);
+    }
+
+    setText("#checkout-coupon-label", totals.coupon ? "(" + totals.coupon + ")" : "");
+    setText("#checkout-discount", totals.discount > 0 ? "-" + formatBRL(totals.discount) : "");
+
+    if (!totals.coupon) {
+      const couponNote = select("#coupon-note");
+      if (couponNote) couponNote.textContent = "";
+    }
+
     setText("#cart-total", formatBRL(totals.total));
     setText("#checkout-total", formatBRL(totals.total));
 

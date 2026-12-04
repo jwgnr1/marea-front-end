@@ -12,6 +12,7 @@
   var PRODUCTS_KEY = "marea.admin.products";
   var ORDERS_KEY = "marea.admin.orders";
   var ADDRESSES_KEY = "marea.addresses";
+  var COUPONS_KEY = "marea.admin.coupons";
 
   var PEDIDO_MINIMO_ITENS = 6;
   var PEDIDO_MINIMO_VALOR = 300;
@@ -25,6 +26,8 @@
     "ENTREGUE",
     "CANCELADO"
   ];
+
+  var STATUS_VENDA = ["PAGO", "EM_SEPARACAO", "ENVIADO", "ENTREGUE"];
 
   var ORDER_STATUS_LABELS = {
     AGUARDANDO_PAGAMENTO: "Aguardando pagamento",
@@ -54,6 +57,7 @@
   var products = null;
   var orders = null;
   var addresses = null;
+  var coupons = null;
 
   function clone(value) {
     if (value == null) return value;
@@ -215,6 +219,7 @@
       slug: String(raw && raw.slug || slugify(raw && raw.nome)),
       descricao: String(raw && raw.descricao || ""),
       preco: roundMoney(raw && raw.preco),
+      precoCusto: roundMoney(raw && raw.precoCusto),
       estoque: estoque,
       imagemUrl: raw && raw.imagemUrl !== undefined && raw.imagemUrl !== null
         ? String(raw.imagemUrl)
@@ -402,6 +407,549 @@
     };
   }
 
+  /* Cupons ----------------------------------------------------------------- */
+
+  function seedCoupons() {
+    return [
+      {
+        id: 1,
+        codigo: "MAREA10",
+        descricao: "10% de desconto na primeira compra",
+        tipoDesconto: "PERCENTUAL",
+        valor: 10,
+        inicioEm: null,
+        fimEm: new Date(Date.now() + 365 * 86400000).toISOString(),
+        quantidadeMaxima: null,
+        quantidadeUsada: 0,
+        ativo: true,
+        criadoEm: daysAgo(30),
+        atualizadoEm: daysAgo(30)
+      }
+    ];
+  }
+
+  function parseInstant(value) {
+    if (value == null || value === "") return null;
+    if (value instanceof Date) {
+      return isFinite(value.getTime()) ? value.toISOString() : null;
+    }
+
+    var text = String(value).trim();
+    if (!text) return null;
+
+    var date = new Date(text);
+    return isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+
+  function normalizeCoupon(raw, index) {
+    var tipo = raw && raw.tipoDesconto === "VALOR_FIXO"
+      ? "VALOR_FIXO"
+      : "PERCENTUAL";
+    var quantidadeMaxima = raw && raw.quantidadeMaxima != null
+      ? Math.max(1, Math.floor(Number(raw.quantidadeMaxima) || 1))
+      : null;
+    var fimEm = parseInstant(raw && raw.fimEm) ||
+      new Date(Date.now() + 30 * 86400000).toISOString();
+
+    return {
+      id: Number(raw && raw.id) || index + 1,
+      codigo: String(raw && raw.codigo || "").trim().toUpperCase(),
+      descricao: String(raw && raw.descricao || "").trim(),
+      tipoDesconto: tipo,
+      valor: roundMoney(raw && raw.valor),
+      inicioEm: parseInstant(raw && raw.inicioEm),
+      fimEm: fimEm,
+      quantidadeMaxima: quantidadeMaxima,
+      quantidadeUsada: Math.max(0, Math.floor(Number(raw && raw.quantidadeUsada) || 0)),
+      ativo: raw ? raw.ativo !== false : true,
+      criadoEm: raw && raw.criadoEm || new Date().toISOString(),
+      atualizadoEm: raw && raw.atualizadoEm || raw && raw.criadoEm || new Date().toISOString()
+    };
+  }
+
+  function findCoupon(id) {
+    return coupons.filter(function (coupon) {
+      return Number(coupon.id) === Number(id);
+    })[0] || null;
+  }
+
+  function findCouponByCodigo(codigo) {
+    var normalized = String(codigo || "").trim().toUpperCase();
+    if (!normalized) return null;
+
+    return coupons.filter(function (coupon) {
+      return coupon.codigo.toUpperCase() === normalized;
+    })[0] || null;
+  }
+
+  function couponVigente(coupon, agora) {
+    if (!coupon || !coupon.ativo) return false;
+
+    var now = agora == null ? Date.now() : new Date(agora).getTime();
+    var inicio = parseInstant(coupon.inicioEm);
+    var fim = parseInstant(coupon.fimEm);
+
+    if (inicio && now < new Date(inicio).getTime()) return false;
+    if (!fim || now >= new Date(fim).getTime()) return false;
+
+    return coupon.quantidadeMaxima == null ||
+      coupon.quantidadeUsada < coupon.quantidadeMaxima;
+  }
+
+  function couponUsosRestantes(coupon) {
+    if (!coupon || coupon.quantidadeMaxima == null) return null;
+    return Math.max(0, coupon.quantidadeMaxima - coupon.quantidadeUsada);
+  }
+
+  function couponUsageError(coupon, agora) {
+    var now = agora == null ? Date.now() : new Date(agora).getTime();
+
+    if (!coupon.ativo) return "O cupom está inativo";
+
+    var inicio = parseInstant(coupon.inicioEm);
+
+    if (inicio && now < new Date(inicio).getTime()) {
+      return "O cupom ainda não está vigente";
+    }
+
+    var fim = parseInstant(coupon.fimEm);
+
+    if (!fim || now >= new Date(fim).getTime()) {
+      return "O cupom está expirado";
+    }
+
+    if (coupon.quantidadeMaxima != null &&
+        coupon.quantidadeUsada >= coupon.quantidadeMaxima) {
+      return "O cupom atingiu o limite de usos";
+    }
+
+    return "";
+  }
+
+  function calcularDescontoCupom(coupon, subtotal) {
+    var base = Math.max(0, roundMoney(subtotal));
+    var valor = Number(coupon && coupon.valor) || 0;
+    var desconto = coupon && coupon.tipoDesconto === "PERCENTUAL"
+      ? roundMoney(base * valor / 100)
+      : roundMoney(valor);
+
+    if (desconto > base) desconto = base;
+    if (desconto < 0) desconto = 0;
+
+    return roundMoney(desconto);
+  }
+
+  function previewCoupon(codigo, subtotal) {
+    ensureLoaded();
+
+    var normalized = String(codigo || "").trim().toUpperCase();
+
+    if (!normalized) {
+      return {
+        valid: false,
+        codigo: "",
+        desconto: 0,
+        coupon: null,
+        message: "Informe o código do cupom."
+      };
+    }
+
+    var coupon = findCouponByCodigo(normalized);
+
+    if (!coupon) {
+      return {
+        valid: false,
+        codigo: normalized,
+        desconto: 0,
+        coupon: null,
+        message: "Cupom inválido ou não encontrado"
+      };
+    }
+
+    var problem = couponUsageError(coupon, Date.now());
+
+    if (problem) {
+      return {
+        valid: false,
+        codigo: coupon.codigo,
+        desconto: 0,
+        coupon: clone(coupon),
+        message: problem
+      };
+    }
+
+    return {
+      valid: true,
+      codigo: coupon.codigo,
+      desconto: calcularDescontoCupom(coupon, subtotal),
+      coupon: clone(coupon),
+      message: ""
+    };
+  }
+
+  function validateCouponData(data, existing, agora) {
+    var codigo = String(data.codigo || "").trim();
+    var descricao = String(data.descricao || "").trim();
+    var tipo = String(data.tipoDesconto || "").trim().toUpperCase();
+    var valor = Number(data.valor);
+    var now = agora == null ? Date.now() : new Date(agora).getTime();
+
+    if (!codigo) {
+      throw fieldError("O código do cupom é obrigatório", "codigo");
+    }
+
+    if (codigo.length > 40) {
+      throw fieldError("O código deve ter no máximo 40 caracteres", "codigo");
+    }
+
+    if (descricao.length > 255) {
+      throw fieldError("A descrição deve ter no máximo 255 caracteres", "descricao");
+    }
+
+    if (tipo !== "PERCENTUAL" && tipo !== "VALOR_FIXO") {
+      throw fieldError("O tipo de desconto é obrigatório", "tipoDesconto");
+    }
+
+    if (data.valor === "" || data.valor == null || !isFinite(valor)) {
+      throw fieldError("O valor do desconto é obrigatório", "valor");
+    }
+
+    if (valor <= 0) {
+      throw fieldError("O valor do desconto deve ser maior que zero", "valor");
+    }
+
+    if (tipo === "PERCENTUAL" && valor > 100) {
+      throw fieldError("O desconto percentual não pode ser maior que 100%", "valor");
+    }
+
+    var fimEm = parseInstant(data.fimEm);
+
+    if (!data.fimEm) {
+      throw fieldError("O fim da vigência é obrigatório", "fimEm");
+    }
+
+    if (!fimEm) {
+      throw fieldError("Informe uma data de fim válida", "fimEm");
+    }
+
+    if (new Date(fimEm).getTime() <= now) {
+      throw fieldError("O fim da vigência deve ser uma data futura", "fimEm");
+    }
+
+    var inicioEm = null;
+
+    if (data.inicioEm) {
+      inicioEm = parseInstant(data.inicioEm);
+
+      if (!inicioEm) {
+        throw fieldError("Informe uma data de início válida", "inicioEm");
+      }
+
+      if (new Date(inicioEm).getTime() >= new Date(fimEm).getTime()) {
+        throw fieldError("O início da vigência deve ser anterior ao fim", "inicioEm");
+      }
+    }
+
+    var quantidadeMaxima = null;
+
+    if (data.quantidadeMaxima !== "" && data.quantidadeMaxima != null) {
+      quantidadeMaxima = Number(data.quantidadeMaxima);
+
+      if (!isFinite(quantidadeMaxima) || Math.floor(quantidadeMaxima) !== quantidadeMaxima ||
+          quantidadeMaxima <= 0) {
+        throw fieldError("A quantidade máxima de usos deve ser maior que zero", "quantidadeMaxima");
+      }
+
+      if (existing && quantidadeMaxima < existing.quantidadeUsada) {
+        throw fieldError(
+          "A quantidade máxima não pode ser menor que os usos já registrados (" +
+          existing.quantidadeUsada + ")",
+          "quantidadeMaxima"
+        );
+      }
+    }
+
+    return {
+      codigo: codigo,
+      descricao: descricao,
+      tipoDesconto: tipo,
+      valor: roundMoney(valor),
+      inicioEm: inicioEm,
+      fimEm: fimEm,
+      quantidadeMaxima: quantidadeMaxima
+    };
+  }
+
+  function saveCoupon(payload) {
+    ensureLoaded();
+
+    var data = payload || {};
+    var id = data.id != null ? Number(data.id) : 0;
+    var index = coupons.findIndex(function (coupon) {
+      return Number(coupon.id) === id;
+    });
+    var existing = index >= 0 ? coupons[index] : null;
+
+    if (id && !existing) {
+      throw fieldError("Cupom não encontrado.", "cupom");
+    }
+
+    var values = validateCouponData(data, existing, Date.now());
+    var codigo = values.codigo.toUpperCase();
+
+    var duplicate = coupons.some(function (coupon) {
+      return coupon.codigo.toUpperCase() === codigo &&
+        (!existing || Number(coupon.id) !== Number(existing.id));
+    });
+
+    if (duplicate) {
+      throw fieldError("Este código de cupom já está cadastrado", "codigo");
+    }
+
+    var now = new Date().toISOString();
+    var coupon = {
+      id: existing ? existing.id : nextId(coupons),
+      codigo: codigo,
+      descricao: values.descricao,
+      tipoDesconto: values.tipoDesconto,
+      valor: values.valor,
+      inicioEm: values.inicioEm,
+      fimEm: values.fimEm,
+      quantidadeMaxima: values.quantidadeMaxima,
+      quantidadeUsada: existing ? existing.quantidadeUsada : 0,
+      ativo: existing ? existing.ativo : true,
+      criadoEm: existing ? existing.criadoEm : now,
+      atualizadoEm: now
+    };
+
+    if (existing) coupons[index] = coupon;
+    else coupons.push(coupon);
+
+    storage.setJSON(COUPONS_KEY, coupons);
+    emit("coupons");
+
+    return clone(coupon);
+  }
+
+  function setCouponActive(id, active) {
+    ensureLoaded();
+
+    var coupon = findCoupon(id);
+
+    if (!coupon) {
+      throw fieldError("Cupom não encontrado.", "cupom");
+    }
+
+    var next = Boolean(active);
+
+    if (coupon.ativo === next) {
+      throw fieldError(
+        next ? "Este cupom já está ativo" : "Este cupom já está desativado",
+        "ativo"
+      );
+    }
+
+    coupon.ativo = next;
+    coupon.atualizadoEm = new Date().toISOString();
+    storage.setJSON(COUPONS_KEY, coupons);
+    emit("coupons");
+
+    return clone(coupon);
+  }
+
+  function deleteCoupon(id) {
+    ensureLoaded();
+
+    var index = coupons.findIndex(function (coupon) {
+      return Number(coupon.id) === Number(id);
+    });
+
+    if (index < 0) {
+      throw fieldError("Cupom não encontrado.", "cupom");
+    }
+
+    var coupon = coupons[index];
+    var used = coupon.quantidadeUsada > 0 || orders.some(function (order) {
+      return Number(order.cupomId) === Number(coupon.id) ||
+        String(order.cupomCodigo || "").toUpperCase() === coupon.codigo;
+    });
+
+    if (used) {
+      throw fieldError(
+        "Este cupom já foi utilizado e não pode ser excluído; desative-o",
+        "cupom"
+      );
+    }
+
+    coupons.splice(index, 1);
+    storage.setJSON(COUPONS_KEY, coupons);
+    emit("coupons");
+
+    return { ok: true };
+  }
+
+  function couponSortValue(coupon, campo) {
+    if (campo === "id") return Number(coupon.id) || 0;
+    if (campo === "codigo") return coupon.codigo;
+    if (campo === "fimEm") return new Date(coupon.fimEm).getTime() || 0;
+    if (campo === "quantidadeUsada") return coupon.quantidadeUsada;
+    if (campo === "atualizadoEm") return new Date(coupon.atualizadoEm).getTime() || 0;
+    return new Date(coupon.criadoEm).getTime() || 0;
+  }
+
+  function listCoupons(filters) {
+    ensureLoaded();
+
+    var options = filters || {};
+    var codigo = String(options.codigo || "").trim().toUpperCase();
+    var now = Date.now();
+    var ativo = options.ativo === true || options.ativo === "true"
+      ? true
+      : (options.ativo === false || options.ativo === "false" ? false : null);
+    var vigente = options.vigente === true || options.vigente === "true"
+      ? true
+      : (options.vigente === false || options.vigente === "false" ? false : null);
+
+    var criadoDe = null;
+    var criadoAte = null;
+
+    if (options.criadoDe || options.criadoAte) {
+      if (!options.criadoDe || !options.criadoAte) {
+        throw fieldError(
+          "Informe as duas datas do período (início e fim)",
+          "periodo"
+        );
+      }
+
+      criadoDe = parseInstant(options.criadoDe);
+      criadoAte = parseInstant(options.criadoAte);
+
+      if (!criadoDe || !criadoAte) {
+        throw fieldError("Informe datas válidas para o período", "periodo");
+      }
+
+      if (new Date(criadoDe).getTime() > new Date(criadoAte).getTime()) {
+        throw fieldError(
+          "A data inicial não pode ser posterior à data final",
+          "periodo"
+        );
+      }
+    }
+
+    var list = coupons.filter(function (coupon) {
+      if (codigo && coupon.codigo.toUpperCase().indexOf(codigo) < 0) return false;
+      if (ativo != null && coupon.ativo !== ativo) return false;
+
+      if (vigente != null) {
+        var isVigente = couponVigente(coupon, now);
+        if (vigente !== isVigente) return false;
+      }
+
+      if (criadoDe) {
+        var criado = new Date(coupon.criadoEm).getTime();
+        if (!isFinite(criado) ||
+            criado < new Date(criadoDe).getTime() ||
+            criado > new Date(criadoAte).getTime()) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    var sort = String(options.sort || "criadoEm,desc").split(",");
+    var campo = sort[0] || "criadoEm";
+    var direction = String(sort[1] || "desc").toLowerCase() === "asc" ? 1 : -1;
+
+    list.sort(function (a, b) {
+      var valueA = couponSortValue(a, campo);
+      var valueB = couponSortValue(b, campo);
+
+      if (valueA < valueB) return -1 * direction;
+      if (valueA > valueB) return 1 * direction;
+
+      return (Number(b.id) - Number(a.id)) * direction;
+    });
+
+    return clone(list);
+  }
+
+  function getCoupons() {
+    return listCoupons({});
+  }
+
+  function getCoupon(id) {
+    ensureLoaded();
+    var coupon = findCoupon(id);
+    return coupon ? clone(coupon) : null;
+  }
+
+  function resolveCouponForUse(codigo) {
+    var normalized = String(codigo || "").trim().toUpperCase();
+
+    if (!normalized) return null;
+
+    var coupon = findCouponByCodigo(normalized);
+
+    if (!coupon) {
+      throw fieldError("Cupom inválido ou não encontrado", "cupomCodigo");
+    }
+
+    var problem = couponUsageError(coupon, Date.now());
+
+    if (problem) {
+      throw fieldError(problem, "cupomCodigo");
+    }
+
+    return coupon;
+  }
+
+  function restoreCoupon(order) {
+    if (!order || order.cupomDevolvido) return false;
+
+    var coupon = order.cupomId != null
+      ? findCoupon(order.cupomId)
+      : findCouponByCodigo(order.cupomCodigo);
+
+    if (!coupon) {
+      order.cupomDevolvido = true;
+      return false;
+    }
+
+    if (coupon.quantidadeUsada > 0) {
+      coupon.quantidadeUsada -= 1;
+      coupon.atualizadoEm = new Date().toISOString();
+      storage.setJSON(COUPONS_KEY, coupons);
+      emit("coupons");
+    }
+
+    order.cupomDevolvido = true;
+    return true;
+  }
+
+  function reconcileCouponUsage() {
+    if (!coupons || !orders) return false;
+
+    var changed = false;
+
+    coupons.forEach(function (coupon) {
+      var used = orders.filter(function (order) {
+        if (!order || order.status === "CANCELADO") return false;
+
+        return Number(order.cupomId) === Number(coupon.id) ||
+          String(order.cupomCodigo || "").toUpperCase() === coupon.codigo;
+      }).length;
+
+      if (coupon.quantidadeUsada !== used) {
+        coupon.quantidadeUsada = used;
+        changed = true;
+      }
+    });
+
+    if (changed) storage.setJSON(COUPONS_KEY, coupons);
+    return changed;
+  }
+
   /* Pedidos ---------------------------------------------------------------- */
 
   function padNumber(value) {
@@ -437,6 +985,7 @@
         quantidade: quantidade,
         preco: product.preco,
         precoUnitario: product.preco,
+        custoUnitario: roundMoney(product.precoCusto),
         subtotal: roundMoney(product.preco * quantidade)
       };
     }
@@ -470,6 +1019,9 @@
         subtotal: roundMoney(subtotal),
         frete: roundMoney(frete),
         desconto: roundMoney(desconto),
+        cupomId: desconto > 0 ? 1 : null,
+        cupomCodigo: desconto > 0 ? "MAREA10" : "",
+        cupomDevolvido: false,
         total: roundMoney(subtotal - desconto + frete),
         status: status,
         pagamento: pagamento,
@@ -561,6 +1113,7 @@
       quantidade: quantidade,
       preco: roundMoney(preco),
       precoUnitario: roundMoney(preco),
+      custoUnitario: roundMoney(raw && raw.custoUnitario),
       subtotal: roundMoney(raw && raw.subtotal != null
         ? raw.subtotal
         : (Number(preco) || 0) * quantidade)
@@ -609,6 +1162,9 @@
       subtotal: roundMoney(raw && raw.subtotal),
       frete: roundMoney(raw && raw.frete),
       desconto: roundMoney(raw && raw.desconto),
+      cupomId: raw && raw.cupomId != null ? Number(raw.cupomId) : null,
+      cupomCodigo: String(raw && raw.cupomCodigo || "").trim().toUpperCase(),
+      cupomDevolvido: Boolean(raw && raw.cupomDevolvido),
       total: roundMoney(raw && raw.total),
       status: status,
       pagamento: String(raw && raw.pagamento || ""),
@@ -659,9 +1215,14 @@
       addresses = loadCollection(ADDRESSES_KEY, seedAddresses).map(normalizeAddress);
     }
 
+    if (!coupons) {
+      coupons = loadCollection(COUPONS_KEY, seedCoupons).map(normalizeCoupon);
+    }
+
     if (!orders) {
       orders = loadCollection(ORDERS_KEY, seedOrders).map(normalizeOrder);
       cancelExpiredOrders();
+      reconcileCouponUsage();
     }
   }
 
@@ -670,6 +1231,7 @@
     products = null;
     orders = null;
     addresses = null;
+    coupons = null;
     emit("storage");
   }
 
@@ -792,7 +1354,11 @@
 
       var category = findCategory(product.categoriaId);
       return Boolean(category && category.ativo);
-    }));
+    })).map(function (product) {
+      // Custo interno nunca é exposto no catálogo público.
+      delete product.precoCusto;
+      return product;
+    });
   }
 
   function normalizeFormVariations(list) {
@@ -864,6 +1430,23 @@
       throw fieldError("Informe um preço válido.", "preco");
     }
 
+    var index = products.findIndex(function (product) {
+      return Number(product.id) === id;
+    });
+    var existingProduct = index >= 0 ? products[index] : null;
+    var precoCusto;
+
+    if (data.precoCusto === "" || data.precoCusto == null) {
+      // O custo é opcional na atualização; omiti-lo preserva o valor atual.
+      precoCusto = existingProduct ? Number(existingProduct.precoCusto) || 0 : 0;
+    } else {
+      precoCusto = Number(data.precoCusto);
+
+      if (!isFinite(precoCusto) || precoCusto < 0) {
+        throw fieldError("O custo não pode ser negativo", "precoCusto");
+      }
+    }
+
     var variations = normalizeFormVariations(data.variacoes);
     var estoque;
 
@@ -891,10 +1474,6 @@
       throw fieldError("Já existe um produto com este slug.", "slug");
     }
 
-    var index = products.findIndex(function (product) {
-      return Number(product.id) === id;
-    });
-
     var colorNames = {};
     variations.forEach(function (variation) {
       if (variation.cor) colorNames[variation.cor] = true;
@@ -914,6 +1493,7 @@
       slug: slug,
       descricao: String(data.descricao || "").trim(),
       preco: roundMoney(preco),
+      precoCusto: roundMoney(precoCusto),
       estoque: estoque,
       imagemUrl: data.imagemUrl !== undefined && data.imagemUrl !== null
         ? String(data.imagemUrl).trim()
@@ -1071,6 +1651,7 @@
         created < limit
       ) {
         restoreStock(order);
+        restoreCoupon(order);
         order.status = "CANCELADO";
         order.atualizadoEm = new Date().toISOString();
         changed = true;
@@ -1127,6 +1708,9 @@
       subtotal: subtotal,
       frete: frete,
       desconto: desconto,
+      cupomId: null,
+      cupomCodigo: "",
+      cupomDevolvido: false,
       total: roundMoney(subtotal - desconto + frete),
       status: ORDER_STATUS.indexOf(data.status) >= 0 ? data.status : "AGUARDANDO_PAGAMENTO",
       pagamento: String(data.pagamento || ""),
@@ -1240,6 +1824,7 @@
         quantidade: quantidade,
         preco: product.preco,
         precoUnitario: product.preco,
+        custoUnitario: roundMoney(product.precoCusto),
         subtotal: roundMoney(product.preco * quantidade)
       };
     });
@@ -1263,7 +1848,9 @@
     }
 
     var frete = Math.max(0, roundMoney(data.frete));
-    var desconto = Math.min(subtotal, Math.max(0, roundMoney(data.desconto)));
+    var cupomCodigo = String(data.cupomCodigo || "").trim();
+    var coupon = cupomCodigo ? resolveCouponForUse(cupomCodigo) : null;
+    var desconto = coupon ? calcularDescontoCupom(coupon, subtotal) : 0;
 
     resolved.forEach(function (item) {
       var found = findVariationById(item.variacaoId);
@@ -1273,6 +1860,14 @@
 
     var id = nextId(orders);
     var now = new Date().toISOString();
+
+    if (coupon) {
+      // O uso é reservado já na criação do pedido; o cancelamento devolve.
+      coupon.quantidadeUsada += 1;
+      coupon.atualizadoEm = now;
+      storage.setJSON(COUPONS_KEY, coupons);
+    }
+
     var snapshot = {
       destinatario: address.destinatario,
       cep: address.cep,
@@ -1297,6 +1892,9 @@
       subtotal: subtotal,
       frete: frete,
       desconto: desconto,
+      cupomId: coupon ? coupon.id : null,
+      cupomCodigo: coupon ? coupon.codigo : "",
+      cupomDevolvido: false,
       total: roundMoney(subtotal - desconto + frete),
       status: "AGUARDANDO_PAGAMENTO",
       pagamento: String(data.pagamento || ""),
@@ -1321,6 +1919,8 @@
     storage.setJSON(ORDERS_KEY, orders);
     emit("products");
     emit("orders");
+
+    if (coupon) emit("coupons");
 
     return clone(order);
   }
@@ -1354,6 +1954,7 @@
 
     if (status === "CANCELADO") {
       restoreStock(order);
+      restoreCoupon(order);
     }
 
     order.status = status;
@@ -1621,6 +2222,364 @@
     return { ok: true };
   }
 
+  /* Relatórios ------------------------------------------------------------- */
+
+  function reportPeriod(inicio, fim) {
+    if (!inicio || !fim) {
+      throw fieldError(
+        "Informe as duas datas do período (início e fim)",
+        "periodo"
+      );
+    }
+
+    var inicioIso = parseInstant(inicio);
+    var fimIso = parseInstant(fim);
+
+    if (!inicioIso || !fimIso) {
+      throw fieldError("Informe datas válidas para o período", "periodo");
+    }
+
+    var start = new Date(inicioIso).getTime();
+    var end = new Date(fimIso).getTime();
+
+    if (start > end) {
+      throw fieldError(
+        "A data inicial não pode ser posterior à data final",
+        "periodo"
+      );
+    }
+
+    return { inicio: inicioIso, fim: fimIso, start: start, end: end };
+  }
+
+  function reportDay(value) {
+    var date = new Date(value);
+
+    if (!isFinite(date.getTime())) {
+      return "1970-01-01";
+    }
+
+    return date.toISOString().slice(0, 10);
+  }
+
+  function reportStatus(status) {
+    if (status == null || status === "") return null;
+
+    if (ORDER_STATUS.indexOf(status) < 0) {
+      throw fieldError("Status de pedido inválido.", "status");
+    }
+
+    return status;
+  }
+
+  function reportOrders(period, status) {
+    return orders.filter(function (order) {
+      var created = new Date(order.criadoEm).getTime();
+
+      if (!isFinite(created) || created < period.start || created > period.end) {
+        return false;
+      }
+
+      if (status) return order.status === status;
+
+      return STATUS_VENDA.indexOf(order.status) >= 0;
+    }).sort(function (a, b) {
+      return (new Date(a.criadoEm).getTime() || 0) -
+        (new Date(b.criadoEm).getTime() || 0) || a.id - b.id;
+    });
+  }
+
+  function reportItemSubtotal(item) {
+    if (item && item.subtotal != null && isFinite(Number(item.subtotal))) {
+      return roundMoney(item.subtotal);
+    }
+
+    return roundMoney((Number(item && item.precoUnitario) || 0) *
+      (Number(item && item.quantidade) || 0));
+  }
+
+  function reportItemCost(item) {
+    return roundMoney((Number(item && item.custoUnitario) || 0) *
+      (Number(item && item.quantidade) || 0));
+  }
+
+  function reportProductKey(item) {
+    return "v" + Number(item.variacaoId);
+  }
+
+  function reportProductEntry(item) {
+    return {
+      produtoId: item.produtoId != null ? Number(item.produtoId) : null,
+      produtoNome: String(item.produtoNome || item.nome || "Produto"),
+      variacaoId: Number(item.variacaoId),
+      sku: String(item.sku || ""),
+      quantidade: 0,
+      receita: 0,
+      custo: 0,
+      lucro: 0
+    };
+  }
+
+  function getVendasReport(inicio, fim, status) {
+    ensureLoaded();
+
+    var period = reportPeriod(inicio, fim);
+    var statusFiltro = reportStatus(status);
+    var list = reportOrders(period, statusFiltro);
+
+    var totalPedidos = list.length;
+    var totalItens = 0;
+    var subtotal = 0;
+    var frete = 0;
+    var descontos = 0;
+    var receitaTotal = 0;
+    var statusMap = {};
+    var days = {};
+    var products = {};
+
+    list.forEach(function (order) {
+      var receitaPedido = roundMoney(order.total);
+      var day = reportDay(order.criadoEm);
+
+      subtotal += Number(order.subtotal) || 0;
+      frete += Number(order.frete) || 0;
+      descontos += Number(order.desconto) || 0;
+      receitaTotal += receitaPedido;
+
+      if (!statusMap[order.status]) {
+        statusMap[order.status] = { status: order.status, pedidos: 0, receita: 0 };
+      }
+
+      statusMap[order.status].pedidos += 1;
+      statusMap[order.status].receita += receitaPedido;
+
+      if (!days[day]) days[day] = { data: day, pedidos: 0, receita: 0 };
+      days[day].pedidos += 1;
+      days[day].receita += receitaPedido;
+
+      (order.itens || []).forEach(function (item) {
+        var quantidade = Math.max(0, Math.floor(Number(item.quantidade) || 0));
+        totalItens += quantidade;
+
+        if (item.variacaoId == null) return;
+
+        var key = reportProductKey(item);
+        var entry = products[key] || reportProductEntry(item);
+        entry.quantidade += quantidade;
+        entry.receita += reportItemSubtotal(item);
+        products[key] = entry;
+      });
+    });
+
+    var porStatus = ORDER_STATUS.filter(function (statusPedido) {
+      return Boolean(statusMap[statusPedido]);
+    }).map(function (statusPedido) {
+      var entry = statusMap[statusPedido];
+      return {
+        status: entry.status,
+        pedidos: entry.pedidos,
+        receita: roundMoney(entry.receita)
+      };
+    });
+
+    var porDia = Object.keys(days).sort().map(function (day) {
+      var entry = days[day];
+      return {
+        data: entry.data,
+        pedidos: entry.pedidos,
+        receita: roundMoney(entry.receita)
+      };
+    });
+
+    var produtosMaisVendidos = Object.keys(products).map(function (key) {
+      var entry = products[key];
+      return {
+        produtoId: entry.produtoId,
+        produtoNome: entry.produtoNome,
+        variacaoId: entry.variacaoId,
+        sku: entry.sku,
+        quantidade: entry.quantidade,
+        receita: roundMoney(entry.receita)
+      };
+    }).sort(function (a, b) {
+      return b.receita - a.receita || b.quantidade - a.quantidade;
+    }).slice(0, 10);
+
+    return {
+      inicio: period.inicio,
+      fim: period.fim,
+      statusFiltro: statusFiltro,
+      totalPedidos: totalPedidos,
+      totalItens: totalItens,
+      subtotal: roundMoney(subtotal),
+      frete: roundMoney(frete),
+      descontos: roundMoney(descontos),
+      receitaTotal: roundMoney(receitaTotal),
+      ticketMedio: totalPedidos
+        ? roundMoney(receitaTotal / totalPedidos)
+        : 0,
+      porStatus: porStatus,
+      porDia: porDia,
+      produtosMaisVendidos: produtosMaisVendidos
+    };
+  }
+
+  function getClientesReport(inicio, fim) {
+    ensureLoaded();
+
+    var period = reportPeriod(inicio, fim);
+    var clientes = listUsers().filter(function (user) {
+      return user.tipoPerfil === "CLIENTE";
+    });
+
+    var novos = clientes.filter(function (cliente) {
+      var created = new Date(cliente.criadoEm).getTime();
+      return isFinite(created) && created >= period.start && created <= period.end;
+    }).sort(function (a, b) {
+      return (new Date(b.criadoEm).getTime() || 0) -
+        (new Date(a.criadoEm).getTime() || 0) || b.id - a.id;
+    });
+
+    var ativos = clientes.filter(function (cliente) {
+      return cliente.ativo;
+    }).length;
+    var days = {};
+
+    novos.forEach(function (cliente) {
+      var day = reportDay(cliente.criadoEm);
+      days[day] = (days[day] || 0) + 1;
+    });
+
+    return {
+      inicio: period.inicio,
+      fim: period.fim,
+      novosCadastros: novos.length,
+      totalClientes: clientes.length,
+      clientesAtivos: ativos,
+      clientesInativos: clientes.length - ativos,
+      porDia: Object.keys(days).sort().map(function (day) {
+        return { data: day, cadastros: days[day] };
+      }),
+      clientes: novos.map(function (cliente) {
+        return {
+          id: cliente.id,
+          nome: cliente.nome,
+          email: cliente.email,
+          telefone: cliente.telefone || "",
+          ativo: cliente.ativo,
+          criadoEm: cliente.criadoEm
+        };
+      })
+    };
+  }
+
+  function getLucrosReport(inicio, fim, status) {
+    ensureLoaded();
+
+    var period = reportPeriod(inicio, fim);
+    var statusFiltro = reportStatus(status);
+    var list = reportOrders(period, statusFiltro);
+
+    var totalPedidos = list.length;
+    var totalItens = 0;
+    var receitaItens = 0;
+    var custoItens = 0;
+    var descontos = 0;
+    var freteArrecadado = 0;
+    var products = {};
+    var days = {};
+
+    list.forEach(function (order) {
+      var day = reportDay(order.criadoEm);
+      var descontoPedido = roundMoney(order.desconto);
+      var receitaPedido = 0;
+      var custoPedido = 0;
+
+      freteArrecadado += Number(order.frete) || 0;
+      descontos += descontoPedido;
+
+      (order.itens || []).forEach(function (item) {
+        var quantidade = Math.max(0, Math.floor(Number(item.quantidade) || 0));
+        var receitaItem = reportItemSubtotal(item);
+        var custoItem = reportItemCost(item);
+
+        totalItens += quantidade;
+        receitaItens += receitaItem;
+        custoItens += custoItem;
+        receitaPedido += receitaItem;
+        custoPedido += custoItem;
+
+        if (item.variacaoId == null) return;
+
+        var key = reportProductKey(item);
+        var entry = products[key] || reportProductEntry(item);
+        entry.quantidade += quantidade;
+        entry.receita += receitaItem;
+        entry.custo += custoItem;
+        entry.lucro += receitaItem - custoItem;
+        products[key] = entry;
+      });
+
+      if (!days[day]) {
+        days[day] = {
+          data: day,
+          receita: 0,
+          custo: 0,
+          descontos: 0,
+          lucro: 0
+        };
+      }
+
+      days[day].receita += receitaPedido;
+      days[day].custo += custoPedido;
+      days[day].descontos += descontoPedido;
+      days[day].lucro += receitaPedido - custoPedido - descontoPedido;
+    });
+
+    var lucroBruto = receitaItens - custoItens - descontos;
+
+    return {
+      inicio: period.inicio,
+      fim: period.fim,
+      statusFiltro: statusFiltro,
+      totalPedidos: totalPedidos,
+      totalItens: totalItens,
+      receitaItens: roundMoney(receitaItens),
+      custoItens: roundMoney(custoItens),
+      descontos: roundMoney(descontos),
+      freteArrecadado: roundMoney(freteArrecadado),
+      lucroBruto: roundMoney(lucroBruto),
+      margemBrutaPercentual: receitaItens > 0
+        ? roundMoney(lucroBruto * 100 / receitaItens)
+        : 0,
+      porProduto: Object.keys(products).map(function (key) {
+        var entry = products[key];
+        return {
+          produtoId: entry.produtoId,
+          produtoNome: entry.produtoNome,
+          variacaoId: entry.variacaoId,
+          sku: entry.sku,
+          quantidade: entry.quantidade,
+          receita: roundMoney(entry.receita),
+          custo: roundMoney(entry.custo),
+          lucro: roundMoney(entry.lucro)
+        };
+      }).sort(function (a, b) {
+        return b.lucro - a.lucro || b.receita - a.receita;
+      }),
+      porDia: Object.keys(days).sort().map(function (day) {
+        var entry = days[day];
+        return {
+          data: entry.data,
+          receita: roundMoney(entry.receita),
+          custo: roundMoney(entry.custo),
+          descontos: roundMoney(entry.descontos),
+          lucro: roundMoney(entry.lucro)
+        };
+      })
+    };
+  }
+
   /* API de usuários -------------------------------------------------------- */
 
   function listUsers() {
@@ -1730,6 +2689,10 @@
       usuarios: users.length,
       usuariosAtivos: users.filter(function (user) {
         return user.ativo;
+      }).length,
+      cupons: coupons.length,
+      cuponsVigentes: coupons.filter(function (coupon) {
+        return couponVigente(coupon, Date.now());
       }).length
     };
   }
@@ -1738,7 +2701,7 @@
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("storage", function (event) {
-      if (event.key && [CATEGORIES_KEY, PRODUCTS_KEY, ORDERS_KEY, ADDRESSES_KEY].indexOf(event.key) < 0) {
+      if (event.key && [CATEGORIES_KEY, PRODUCTS_KEY, ORDERS_KEY, ADDRESSES_KEY, COUPONS_KEY].indexOf(event.key) < 0) {
         return;
       }
 
@@ -1751,6 +2714,7 @@
     PRODUCTS_KEY: PRODUCTS_KEY,
     ORDERS_KEY: ORDERS_KEY,
     ADDRESSES_KEY: ADDRESSES_KEY,
+    COUPONS_KEY: COUPONS_KEY,
     PEDIDO_MINIMO_ITENS: PEDIDO_MINIMO_ITENS,
     PEDIDO_MINIMO_VALOR: PEDIDO_MINIMO_VALOR,
     PEDIDO_EXPIRACAO_HORAS: PEDIDO_EXPIRACAO_HORAS,
@@ -1775,6 +2739,15 @@
     setAddressActive: setAddressActive,
     setPrincipalAddress: setPrincipalAddress,
     deleteAddress: deleteAddress,
+    getCoupons: getCoupons,
+    getCoupon: getCoupon,
+    listCoupons: listCoupons,
+    saveCoupon: saveCoupon,
+    setCouponActive: setCouponActive,
+    deleteCoupon: deleteCoupon,
+    couponVigente: couponVigente,
+    couponUsosRestantes: couponUsosRestantes,
+    previewCoupon: previewCoupon,
     getOrders: getOrders,
     getOrdersByUser: getOrdersByUser,
     getOrder: getOrder,
@@ -1789,6 +2762,9 @@
     updateUser: updateUser,
     createAdmin: createAdmin,
     getSummary: getSummary,
+    getVendasReport: getVendasReport,
+    getClientesReport: getClientesReport,
+    getLucrosReport: getLucrosReport,
     subscribe: subscribe,
     reload: reload
   };

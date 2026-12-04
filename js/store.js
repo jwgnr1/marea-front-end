@@ -1,7 +1,7 @@
 (function (Marea) {
   "use strict";
 
-  const { PRODUCT, SHIPPING, COUPONS, storage } = Marea;
+  const { PRODUCT, SHIPPING, storage } = Marea;
   const listeners = new Set();
 
   const CART_KEY = "marea.cart";
@@ -232,19 +232,40 @@
     return subtotal === 0 || subtotal >= SHIPPING.freeFrom ? 0 : SHIPPING.fee;
   }
 
+  function roundMoney(value) {
+    return Math.round((Number(value) || 0) * 100) / 100;
+  }
+
+  function couponPreview(codigo, subtotal) {
+    if (!codigo || !Marea.adminData ||
+        typeof Marea.adminData.previewCoupon !== "function") {
+      return { valid: false, codigo: "", desconto: 0, message: "" };
+    }
+
+    return Marea.adminData.previewCoupon(codigo, subtotal);
+  }
+
   function getTotals() {
-    const subtotal = getSubtotal();
+    const subtotal = roundMoney(getSubtotal());
     const shipping = getShipping(subtotal);
     const itemCount = state.cart.reduce(
       (count, item) => count + item.quantity,
       0
     );
+    const coupon = couponPreview(state.coupon, subtotal);
+    const discount = coupon.valid ? roundMoney(coupon.desconto) : 0;
+
+    state.discount = discount;
 
     return {
       subtotal,
       shipping,
       itemCount,
-      total: subtotal * (1 - state.discount) + shipping
+      discount,
+      coupon: coupon.valid ? coupon.codigo : state.coupon,
+      couponValid: coupon.valid,
+      couponMessage: coupon.message || "",
+      total: roundMoney(subtotal - discount + shipping)
     };
   }
 
@@ -342,14 +363,19 @@
   }
 
   function applyCoupon(code) {
-    const normalized = code.trim().toUpperCase();
-    const discount = COUPONS[normalized] || 0;
+    const normalized = String(code || "").trim().toUpperCase();
+    const preview = couponPreview(normalized, roundMoney(getSubtotal()));
 
-    state.coupon = discount ? normalized : "";
-    state.discount = discount;
+    state.coupon = preview.valid ? preview.codigo : "";
+    state.discount = preview.valid ? roundMoney(preview.desconto) : 0;
     notify("coupon");
 
-    return { valid: discount > 0, code: normalized };
+    return {
+      valid: preview.valid,
+      code: preview.valid ? preview.codigo : normalized,
+      discount: state.discount,
+      message: preview.message || ""
+    };
   }
 
   function isFavorite(key) {
@@ -381,6 +407,10 @@
     Marea.adminData.subscribe(function (type) {
       if (type === "products" || type === "categories" || type === "storage") {
         refreshCart();
+      }
+
+      if (type === "coupons") {
+        notify("coupon");
       }
     });
   }

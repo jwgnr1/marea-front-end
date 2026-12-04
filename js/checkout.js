@@ -277,7 +277,7 @@
       enderecoId: address.id,
       itens: buildItems(),
       frete: totals.shipping,
-      desconto: totals.subtotal * store.state.discount,
+      cupomCodigo: totals.couponValid ? totals.coupon : "",
       pagamento: payment ? payment.value : ""
     });
   }
