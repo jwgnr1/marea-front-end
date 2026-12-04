@@ -20,6 +20,39 @@
   height: 64px;
 }
 
+/*
+ * A logo continua sendo o mesmo PNG. A camada abaixo usa a imagem como
+ * máscara para permitir a troca da cor sem alterar o arquivo original.
+ */
+.logo {
+  position: relative;
+  display: inline-flex;
+}
+
+.logo img {
+  opacity: 0;
+}
+
+.logo__mark {
+  position: absolute;
+  inset: 0;
+  background-color: var(--logo-color);
+  -webkit-mask: url("../img/logo.png") center / contain no-repeat;
+  mask: url("../img/logo.png") center / contain no-repeat;
+  pointer-events: none;
+  transition: background-color 0.2s ease;
+}
+
+@supports not (mask-image: url("../img/logo.png")) {
+  .logo img {
+    opacity: 1;
+  }
+
+  .logo__mark {
+    display: none;
+  }
+}
+
 .search {
   position: relative;
   flex: 0 1 330px;
@@ -117,6 +150,71 @@
 
 .categories a:hover {
   text-decoration: underline;
+}
+
+/* Account menu ------------------------------------------------------------ */
+
+.account-menu {
+  position: relative;
+}
+
+.account-menu__panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -8px;
+  z-index: 40;
+  display: grid;
+  width: min(272px, calc(100vw - 32px));
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-card);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+}
+
+.account-menu__panel a,
+.account-menu__logout {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+
+.account-menu__panel a:hover,
+.account-menu__logout:hover {
+  background: var(--color-soft);
+}
+
+.account-menu__head {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 4px;
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.account-menu__head strong {
+  font-size: 14px;
+}
+
+.account-menu__head span {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.account-menu__logout {
+  margin-top: 4px;
+  border-top: 1px solid var(--color-line);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  color: var(--color-error);
+  font-weight: 600;
 }
 
 main {

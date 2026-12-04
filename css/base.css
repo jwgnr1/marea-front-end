@@ -5,8 +5,16 @@
 
 :root {
   /* Colors */
-  --color-sage: #6b776a;
-  --color-sage-dark: #5c675b;
+  /*
+   * Aparência base. Os valores originais continuam sendo os padrão; o motor
+   * de temas sazonais apenas sobrescreve estas variáveis quando necessário.
+   */
+  --color-primary: #6b776a;
+  --color-primary-dark: #5c675b;
+  --color-primary-soft: #e7ebe6;
+  --logo-color: var(--color-primary);
+  --color-sage: var(--color-primary);
+  --color-sage-dark: var(--color-primary-dark);
   --color-bg: #abb2ab;
   --color-ink: #1c1f1c;
   --color-card: #fff;

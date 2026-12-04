@@ -23,6 +23,10 @@
     gap: 16px;
   }
 
+  .account-menu__panel {
+    right: 0;
+  }
+
   .categories {
     justify-content: flex-start;
   }
@@ -87,6 +91,110 @@
 
   .product-grid {
     gap: 12px;
+  }
+}
+
+/* Admin themes ------------------------------------------------------------ */
+
+@media (max-width: 820px) {
+  .theme-workspace.is-editing {
+    grid-template-columns: 1fr;
+  }
+
+  .theme-workspace.is-editing .theme-preview-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 620px) {
+  .admin-head {
+    flex-direction: column;
+  }
+
+  .admin-head__actions {
+    width: 100%;
+  }
+
+  .admin-head__actions .button {
+    flex: 1 1 auto;
+  }
+
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 420px) {
+  .theme-form-actions .button {
+    flex: 1 1 100%;
+  }
+
+  .theme-card__actions .button {
+    flex: 1 1 100%;
+  }
+}
+
+/* Admin modules ----------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .variation-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .variation-row__active {
+    padding-bottom: 0;
+  }
+
+  .admin-order__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .admin-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-toolbar > .button {
+    width: 100%;
+  }
+
+  .admin-filters {
+    flex-direction: column;
+  }
+
+  .admin-search input,
+  .admin-filter select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-stats {
+    max-width: none;
+  }
+
+  .admin-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 420px) {
+  .admin-form-actions .button {
+    flex: 1 1 100%;
+  }
+
+  .variation-row {
+    grid-template-columns: 1fr;
+  }
+
+  .variation-row .button {
+    grid-column: 1 / -1;
+  }
+
+  .admin-table__actions {
+    min-width: 150px;
   }
 }
 

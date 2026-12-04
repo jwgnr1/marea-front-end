@@ -1,8 +1,8 @@
 (function (Marea) {
   "use strict";
 
-  const { ui } = Marea;
   const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+  const PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d).{8,64}$/;
 
   let mode = "login";
 
@@ -57,8 +57,78 @@
     clearErrors(form);
   }
 
+  function validate(form) {
+    const elements = form.elements;
+    let valid = true;
+
+    if (mode === "register") {
+      const name = elements.name.value.trim();
+      if (!setError(elements.name, name ? "" : "Digite seu nome.")) {
+        valid = false;
+      }
+    }
+
+    const validEmail = EMAIL_PATTERN.test(elements.email.value);
+    if (
+      !setError(
+        elements.email,
+        validEmail ? "" : "Digite um e-mail válido."
+      )
+    ) {
+      valid = false;
+    }
+
+    const password = elements.password.value;
+    /*
+     * No login mantém-se a regra original da tela (6 caracteres). No cadastro
+     * aplica-se a regra da API: 8 caracteres, com ao menos uma letra e um número.
+     */
+    const validPassword = mode === "register"
+      ? PASSWORD_PATTERN.test(password)
+      : password.length >= 6;
+    if (
+      !setError(
+        elements.password,
+        validPassword
+          ? ""
+          : (mode === "register"
+              ? "Use ao menos 8 caracteres, com letra e número."
+              : "A senha precisa ter 6 caracteres ou mais.")
+      )
+    ) {
+      valid = false;
+    }
+
+    return valid;
+  }
+
+  function applySessionError(form, erro) {
+    const message = erro && erro.message ? erro.message : "Não foi possível concluir.";
+    const field = erro && erro.field;
+    const input = field && form.elements[field];
+
+    if (input) {
+      setError(input, message);
+    } else {
+      setError(form.elements.password, message);
+    }
+
+    if (Marea.ui && Marea.ui.showToast) {
+      Marea.ui.showToast(message);
+    }
+  }
+
+  function goAfterLogin() {
+    const intended = Marea.router && Marea.router.consumeIntended
+      ? Marea.router.consumeIntended()
+      : null;
+
+    Marea.router.navigate(intended || "conta");
+  }
+
   function init() {
     const form = document.querySelector("#auth-form");
+    if (!form) return;
 
     document
       .querySelector("#tab-login")
@@ -67,43 +137,42 @@
       .querySelector("#tab-register")
       .addEventListener("click", () => setMode("register"));
 
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      clearErrors(form);
+
+      if (!validate(form)) return;
 
       const elements = form.elements;
-      let valid = true;
+      const submit = document.querySelector("#auth-submit");
+      const originalLabel = submit.textContent;
 
-      if (mode === "register") {
-        const hasName = elements.name.value.trim().length > 0;
-        if (!setError(elements.name, hasName ? "" : "Digite seu nome.")) {
-          valid = false;
+      submit.disabled = true;
+      submit.textContent = mode === "login" ? "Entrando…" : "Criando conta…";
+
+      try {
+        if (mode === "login") {
+          await Marea.session.login(
+            elements.email.value,
+            elements.password.value
+          );
+          Marea.ui.showToast("Bem-vindo de volta!");
+        } else {
+          await Marea.session.register({
+            nome: elements.name.value,
+            email: elements.email.value,
+            senha: elements.password.value
+          });
+          Marea.ui.showToast("Conta criada com sucesso!");
         }
-      }
 
-      const validEmail = EMAIL_PATTERN.test(elements.email.value);
-      if (
-        !setError(
-          elements.email,
-          validEmail ? "" : "Digite um e-mail válido."
-        )
-      ) {
-        valid = false;
-      }
-
-      const validPassword = elements.password.value.length >= 6;
-      if (
-        !setError(
-          elements.password,
-          validPassword ? "" : "A senha precisa ter 6 caracteres ou mais."
-        )
-      ) {
-        valid = false;
-      }
-
-      if (valid) {
-        ui.showToast(
-          mode === "login" ? "Bem-vindo de volta!" : "Conta criada!"
-        );
+        form.reset();
+        goAfterLogin();
+      } catch (erro) {
+        applySessionError(form, erro);
+      } finally {
+        submit.disabled = false;
+        submit.textContent = originalLabel;
       }
     });
 

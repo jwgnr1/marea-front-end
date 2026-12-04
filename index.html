@@ -7,6 +7,9 @@
   <meta name="description" content="Maréa – moda juvenil com peças leves, confortáveis e cheias de personalidade.">
   <title>Maréa – Moda Juvenil</title>
 
+  <!-- Aplicado antes da primeira pintura para evitar flash de cor. -->
+  <script src="js/theme.js"></script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -46,6 +49,7 @@
   <header class="site-header">
     <a class="logo" href="#catalogo" aria-label="Maréa, página inicial">
       <img src="img/logo.png" alt="Maréa" width="300" height="242">
+      <span class="logo__mark" aria-hidden="true"></span>
     </a>
 
     <div class="search" role="search">
@@ -59,10 +63,25 @@
         <svg class="icon" aria-hidden="true"><use href="#icon-whatsapp"></use></svg>
         <span>Fale Conosco</span>
       </a>
-      <a class="action" href="#login">
+      <a class="action" id="login-link" href="#login">
         <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
         <span>Login</span>
       </a>
+      <div class="account-menu" id="account-menu" hidden>
+        <button class="action" id="account-toggle" type="button" aria-expanded="false" aria-controls="account-panel">
+          <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
+          <span id="account-label">Conta</span>
+        </button>
+        <div class="account-menu__panel" id="account-panel" hidden>
+          <div class="account-menu__head">
+            <strong id="account-name">Minha conta</strong>
+            <span id="account-email"></span>
+          </div>
+          <a href="#conta">Minha conta</a>
+          <a href="#admin" id="admin-link" hidden>Painel administrativo</a>
+          <button type="button" class="account-menu__logout" data-logout>Sair</button>
+        </div>
+      </div>
       <a class="cart-button" href="#carrinho" aria-label="Carrinho, 0 itens">
         <svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg>
         <span class="cart-button__count" id="cart-count" aria-live="polite">0</span>
@@ -154,31 +173,75 @@
         <form class="panel" id="checkout-form" novalidate>
           <h2>Entrega</h2>
 
+          <p class="muted checkout-login-note" id="checkout-login-note" hidden>
+            <a href="#login">Entre na sua conta</a> para usar seus endereços e acompanhar o pedido.
+          </p>
+
           <label class="field">
-            <span>Nome completo</span>
-            <input name="name" required autocomplete="name" aria-describedby="error-name">
-            <span class="field__error" id="error-name" data-error-for="name"></span>
+            <span>Endereço de entrega</span>
+            <select id="checkout-address" name="addressId" aria-describedby="error-address-id">
+              <option value="">Novo endereço</option>
+            </select>
+            <span class="field__error" id="error-address-id" data-error-for="addressId"></span>
           </label>
 
-          <div class="field-row">
+          <div id="checkout-address-fields">
             <label class="field">
-              <span>CEP</span>
-              <input name="postalCode" required inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" aria-describedby="error-postal-code">
-              <span class="field__error" id="error-postal-code" data-error-for="postalCode"></span>
+              <span>Nome completo</span>
+              <input name="name" required autocomplete="name" aria-describedby="error-name">
+              <span class="field__error" id="error-name" data-error-for="name"></span>
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span>CEP</span>
+                <input name="postalCode" required inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" aria-describedby="error-postal-code">
+                <span class="field__error" id="error-postal-code" data-error-for="postalCode"></span>
+              </label>
+
+              <label class="field">
+                <span>Número</span>
+                <input name="number" required inputmode="numeric" aria-describedby="error-number">
+                <span class="field__error" id="error-number" data-error-for="number"></span>
+              </label>
+            </div>
+
+            <label class="field">
+              <span>Endereço</span>
+              <input name="address" required autocomplete="street-address" aria-describedby="error-address">
+              <span class="field__error" id="error-address" data-error-for="address"></span>
             </label>
 
             <label class="field">
-              <span>Número</span>
-              <input name="number" required inputmode="numeric" aria-describedby="error-number">
-              <span class="field__error" id="error-number" data-error-for="number"></span>
+              <span>Complemento (opcional)</span>
+              <input name="complement" autocomplete="address-line2">
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Bairro</span>
+                <input name="district" required autocomplete="address-level3" aria-describedby="error-district">
+                <span class="field__error" id="error-district" data-error-for="district"></span>
+              </label>
+
+              <label class="field">
+                <span>Cidade</span>
+                <input name="city" required autocomplete="address-level2" aria-describedby="error-city">
+                <span class="field__error" id="error-city" data-error-for="city"></span>
+              </label>
+            </div>
+
+            <label class="field">
+              <span>UF</span>
+              <input name="state" required maxlength="2" autocomplete="address-level1" placeholder="PB" aria-describedby="error-state">
+              <span class="field__error" id="error-state" data-error-for="state"></span>
+            </label>
+
+            <label class="check">
+              <input type="checkbox" name="principal">
+              <span>Definir como endereço principal</span>
             </label>
           </div>
-
-          <label class="field">
-            <span>Endereço</span>
-            <input name="address" required autocomplete="street-address" aria-describedby="error-address">
-            <span class="field__error" id="error-address" data-error-for="address"></span>
-          </label>
 
           <h2 class="form-heading">Pagamento</h2>
           <div class="payment-options">
@@ -196,6 +259,8 @@
             </label>
           </div>
 
+          <p class="field__error checkout-error" id="checkout-form-error" role="alert"></p>
+
           <button class="button" type="submit">Confirmar pedido</button>
         </form>
 
@@ -212,6 +277,7 @@
       <div class="panel panel--centered" id="order-confirmation" hidden>
         <h1 id="order-confirmation-title" tabindex="-1">Pedido confirmado</h1>
         <p>Enviamos os detalhes e o código de rastreio para o seu e-mail.</p>
+        <p class="muted" id="order-confirmation-code"></p>
         <a class="button" id="continue-shopping" href="#catalogo">Continuar comprando</a>
       </div>
     </section>
@@ -249,7 +315,767 @@
           <p class="muted auth-footer" id="forgot-password">
             <a href="#login">Esqueci minha senha</a>
           </p>
+
+          <details class="demo-hint">
+            <summary>Acessos de demonstração</summary>
+            <p><strong>Administradora:</strong> admin@marea.com · Admin@123</p>
+            <p><strong>Cliente:</strong> cliente@marea.com · Cliente@123</p>
+            <p>Dados locais de teste; nenhuma senha é enviada para a API.</p>
+          </details>
         </form>
+      </div>
+    </section>
+
+    <section id="conta" class="page" hidden aria-labelledby="conta-title">
+      <h1 class="page-title" id="conta-title">Minha conta</h1>
+
+      <div class="panel panel--narrow">
+        <p class="eyebrow">Área do cliente</p>
+        <h2 id="conta-nome">Olá!</h2>
+        <p class="muted">
+          Atualize seus dados, gerencie endereços e acompanhe o histórico dos seus pedidos.
+        </p>
+
+        <div class="summary-row">
+          <span>E-mail</span>
+          <strong id="conta-email">—</strong>
+        </div>
+        <div class="summary-row">
+          <span>Perfil</span>
+          <strong id="conta-perfil">—</strong>
+        </div>
+
+        <a class="button" href="#catalogo">Continuar comprando</a>
+      </div>
+
+      <div class="panel admin-modules" id="conta-modules">
+        <div class="admin-head">
+          <div>
+            <p class="eyebrow">Minha conta</p>
+            <h2>Dados, endereços e pedidos</h2>
+            <p class="muted">
+              Estas informações ficam salvas neste navegador nesta fase, sem envio para a API.
+            </p>
+          </div>
+        </div>
+
+        <div class="admin-tabs" role="tablist" aria-label="Seções da conta">
+          <button type="button" role="tab" id="conta-tab-dados" aria-controls="conta-panel-dados" aria-selected="true" data-account-tab="dados">Dados pessoais</button>
+          <button type="button" role="tab" id="conta-tab-enderecos" aria-controls="conta-panel-enderecos" aria-selected="false" data-account-tab="enderecos">Endereços</button>
+          <button type="button" role="tab" id="conta-tab-pedidos" aria-controls="conta-panel-pedidos" aria-selected="false" data-account-tab="pedidos">Meus pedidos</button>
+        </div>
+
+        <section class="admin-module" id="conta-panel-dados" role="tabpanel" aria-labelledby="conta-tab-dados" data-account-panel="dados">
+          <div class="admin-head admin-head--compact">
+            <div>
+              <p class="eyebrow">Dados pessoais</p>
+              <h2>Seus dados</h2>
+            </div>
+          </div>
+
+          <form id="conta-dados-form" novalidate>
+            <div class="field-row">
+              <label class="field">
+                <span>Nome</span>
+                <input id="conta-dados-nome" name="nome" maxlength="120" autocomplete="name" aria-describedby="conta-dados-nome-erro">
+                <span class="field__error" id="conta-dados-nome-erro"></span>
+              </label>
+              <label class="field">
+                <span>E-mail</span>
+                <input id="conta-dados-email" name="email" type="email" maxlength="160" autocomplete="email" aria-describedby="conta-dados-email-erro">
+                <span class="field__error" id="conta-dados-email-erro"></span>
+              </label>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Telefone</span>
+                <input id="conta-dados-telefone" name="telefone" maxlength="20" autocomplete="tel">
+              </label>
+              <label class="field">
+                <span>CPF</span>
+                <input id="conta-dados-cpf" name="cpf" maxlength="11" inputmode="numeric" readonly>
+              </label>
+            </div>
+
+            <div class="admin-form-actions">
+              <button class="button" type="submit">Salvar dados</button>
+            </div>
+          </form>
+
+          <details class="account-password">
+            <summary>Alterar senha</summary>
+
+            <form id="conta-senha-form" novalidate>
+              <label class="field">
+                <span>Senha atual</span>
+                <input id="conta-senha-atual" name="senhaAtual" type="password" autocomplete="current-password" aria-describedby="conta-senha-atual-erro">
+                <span class="field__error" id="conta-senha-atual-erro"></span>
+              </label>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Nova senha</span>
+                  <input id="conta-senha-nova" name="novaSenha" type="password" autocomplete="new-password" aria-describedby="conta-senha-nova-erro">
+                  <span class="field__error" id="conta-senha-nova-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Confirmar nova senha</span>
+                  <input id="conta-senha-confirmar" name="confirmarSenha" type="password" autocomplete="new-password" aria-describedby="conta-senha-confirmar-erro">
+                  <span class="field__error" id="conta-senha-confirmar-erro"></span>
+                </label>
+              </div>
+
+              <p class="muted">Use de 8 a 64 caracteres, com ao menos uma letra e um número.</p>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Alterar senha</button>
+              </div>
+            </form>
+          </details>
+        </section>
+
+        <section class="admin-module" id="conta-panel-enderecos" role="tabpanel" aria-labelledby="conta-tab-enderecos" data-account-panel="enderecos" hidden>
+          <div class="admin-toolbar">
+            <p class="admin-count" id="conta-enderecos-resumo"></p>
+            <button class="button button--small" id="conta-endereco-new" type="button">Novo endereço</button>
+          </div>
+
+          <div class="account-addresses" id="conta-enderecos-lista"></div>
+          <p class="admin-empty" id="conta-enderecos-vazio" hidden>Nenhum endereço cadastrado.</p>
+
+          <div class="panel admin-editor" id="conta-endereco-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Endereço</p>
+                <h2 id="conta-endereco-titulo">Novo endereço</h2>
+              </div>
+            </div>
+
+            <form id="conta-endereco-form" novalidate>
+              <input type="hidden" id="conta-endereco-id">
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Apelido</span>
+                  <input id="conta-endereco-apelido" name="apelido" maxlength="50" placeholder="Casa, trabalho…">
+                </label>
+                <label class="field">
+                  <span>Destinatário</span>
+                  <input id="conta-endereco-destinatario" name="destinatario" maxlength="120" aria-describedby="conta-endereco-destinatario-erro">
+                  <span class="field__error" id="conta-endereco-destinatario-erro"></span>
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>CEP</span>
+                  <input id="conta-endereco-cep" name="cep" maxlength="9" inputmode="numeric" placeholder="00000-000" aria-describedby="conta-endereco-cep-erro">
+                  <span class="field__error" id="conta-endereco-cep-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Número</span>
+                  <input id="conta-endereco-numero" name="numero" maxlength="20" aria-describedby="conta-endereco-numero-erro">
+                  <span class="field__error" id="conta-endereco-numero-erro"></span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Logradouro</span>
+                <input id="conta-endereco-logradouro" name="logradouro" maxlength="160" autocomplete="street-address" aria-describedby="conta-endereco-logradouro-erro">
+                <span class="field__error" id="conta-endereco-logradouro-erro"></span>
+              </label>
+
+              <label class="field">
+                <span>Complemento (opcional)</span>
+                <input id="conta-endereco-complemento" name="complemento" maxlength="100">
+              </label>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Bairro</span>
+                  <input id="conta-endereco-bairro" name="bairro" maxlength="100" aria-describedby="conta-endereco-bairro-erro">
+                  <span class="field__error" id="conta-endereco-bairro-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Cidade</span>
+                  <input id="conta-endereco-cidade" name="cidade" maxlength="100" aria-describedby="conta-endereco-cidade-erro">
+                  <span class="field__error" id="conta-endereco-cidade-erro"></span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>UF</span>
+                <input id="conta-endereco-uf" name="uf" maxlength="2" placeholder="PB" aria-describedby="conta-endereco-uf-erro">
+                <span class="field__error" id="conta-endereco-uf-erro"></span>
+              </label>
+
+              <label class="check">
+                <input type="checkbox" id="conta-endereco-principal">
+                <span>Endereço principal</span>
+              </label>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Salvar endereço</button>
+                <button class="button button--ghost" id="conta-endereco-cancelar" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="admin-module" id="conta-panel-pedidos" role="tabpanel" aria-labelledby="conta-tab-pedidos" data-account-panel="pedidos" hidden>
+          <div class="admin-toolbar">
+            <label class="field admin-filter">
+              <span class="sr-only">Filtrar pedidos por status</span>
+              <select id="conta-pedidos-status"></select>
+            </label>
+            <p class="admin-count" id="conta-pedidos-resumo"></p>
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Pedido</th>
+                  <th scope="col">Data</th>
+                  <th scope="col">Total</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="conta-pedidos-lista"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="conta-pedidos-vazio" hidden>Nenhum pedido encontrado com o filtro atual.</p>
+
+          <div class="panel admin-editor admin-order" id="conta-pedido-detalhe" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Meu pedido</p>
+                <h2 id="conta-pedido-titulo">Pedido</h2>
+              </div>
+              <button class="button button--ghost button--small" id="conta-pedido-fechar" type="button">Fechar</button>
+            </div>
+            <div id="conta-pedido-conteudo"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="admin" class="page" hidden aria-labelledby="admin-title">
+      <h1 class="page-title" id="admin-title">Painel administrativo</h1>
+
+      <div class="panel">
+        <p class="eyebrow">Acesso exclusivo</p>
+        <h2>Bem-vinda, <span id="admin-nome">administradora</span>.</h2>
+        <p class="muted">
+          Gerencie produtos, categorias, pedidos, usuários e a aparência da loja.
+          Nesta fase, os dados ficam salvos neste navegador e não são enviados para a API.
+        </p>
+        <a class="button button--secondary" href="#catalogo">Ver loja</a>
+      </div>
+
+      <div class="panel admin-modules" id="admin-modules">
+        <div class="admin-head">
+          <div>
+            <p class="eyebrow">Gestão da loja</p>
+            <h2>Produtos, categorias, pedidos e usuários</h2>
+            <p class="muted">
+              Administre os dados locais da loja. Nesta fase, as alterações ficam
+              salvas neste navegador e não são enviadas para a API.
+            </p>
+          </div>
+          <div class="admin-stats" id="admin-data-summary" aria-live="polite"></div>
+        </div>
+
+        <div class="admin-tabs" role="tablist" aria-label="Módulos administrativos">
+          <button type="button" role="tab" id="admin-tab-produtos" aria-controls="admin-panel-produtos" aria-selected="true" data-admin-tab="produtos">Produtos</button>
+          <button type="button" role="tab" id="admin-tab-categorias" aria-controls="admin-panel-categorias" aria-selected="false" data-admin-tab="categorias">Categorias</button>
+          <button type="button" role="tab" id="admin-tab-pedidos" aria-controls="admin-panel-pedidos" aria-selected="false" data-admin-tab="pedidos">Pedidos</button>
+          <button type="button" role="tab" id="admin-tab-usuarios" aria-controls="admin-panel-usuarios" aria-selected="false" data-admin-tab="usuarios">Usuários</button>
+        </div>
+
+        <section class="admin-module" id="admin-panel-produtos" role="tabpanel" aria-labelledby="admin-tab-produtos" data-admin-panel="produtos">
+          <div class="admin-toolbar">
+            <div class="admin-filters">
+              <label class="field admin-search">
+                <span class="sr-only">Buscar produtos</span>
+                <input id="admin-produtos-busca" type="search" placeholder="Buscar por nome ou slug" autocomplete="off">
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Filtrar por categoria</span>
+                <select id="admin-produtos-categoria"></select>
+              </label>
+              <label class="field admin-filter">
+                <span class="sr-only">Filtrar por status</span>
+                <select id="admin-produtos-status">
+                  <option value="">Todos os status</option>
+                  <option value="publicado">Publicados</option>
+                  <option value="rascunho">Não publicados</option>
+                  <option value="inativo">Inativos</option>
+                </select>
+              </label>
+            </div>
+            <button class="button button--small" id="admin-produto-new" type="button">Novo produto</button>
+          </div>
+
+          <p class="admin-count" id="admin-produtos-resumo"></p>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Produto</th>
+                  <th scope="col">Categoria</th>
+                  <th scope="col">Preço</th>
+                  <th scope="col">Estoque</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="admin-produtos-lista"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="admin-produtos-vazio" hidden>Nenhum produto encontrado com os filtros atuais.</p>
+
+          <div class="panel admin-editor" id="admin-produto-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Produto</p>
+                <h2 id="admin-produto-titulo">Novo produto</h2>
+              </div>
+            </div>
+
+            <form id="admin-produto-form" novalidate>
+              <input type="hidden" id="admin-produto-id">
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Nome</span>
+                  <input id="admin-produto-nome" name="nome" maxlength="80" autocomplete="off" aria-describedby="admin-produto-nome-erro">
+                  <span class="field__error" id="admin-produto-nome-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Slug</span>
+                  <input id="admin-produto-slug" name="slug" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="admin-produto-slug-erro">
+                  <span class="field__error" id="admin-produto-slug-erro"></span>
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Categoria</span>
+                  <select id="admin-produto-categoria" name="categoriaId" aria-describedby="admin-produto-categoria-erro"></select>
+                  <span class="field__error" id="admin-produto-categoria-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Preço (R$)</span>
+                  <input id="admin-produto-preco" name="preco" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="admin-produto-preco-erro">
+                  <span class="field__error" id="admin-produto-preco-erro"></span>
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Estoque sem variações</span>
+                  <input id="admin-produto-estoque" name="estoque" type="number" min="0" step="1" inputmode="numeric" aria-describedby="admin-produto-estoque-erro">
+                  <span class="field__error" id="admin-produto-estoque-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Imagem (caminho ou URL)</span>
+                  <input id="admin-produto-imagem" name="imagemUrl" placeholder="img/produto.jpg" autocomplete="off" aria-describedby="admin-produto-imagem-erro">
+                  <span class="field__error" id="admin-produto-imagem-erro"></span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Descrição</span>
+                <textarea id="admin-produto-descricao" name="descricao" rows="3" maxlength="400"></textarea>
+              </label>
+
+              <label class="field">
+                <span>Guia de medidas</span>
+                <textarea id="admin-produto-medidas" name="guiaMedidas" rows="3" maxlength="400"></textarea>
+              </label>
+
+              <fieldset class="admin-variations">
+                <legend>Variações</legend>
+                <p class="muted admin-variations__hint">
+                  Quando houver variações, o estoque total do produto é a soma do estoque delas.
+                </p>
+                <div id="admin-variacoes-lista"></div>
+                <p class="field__error" id="admin-produto-variacoes-erro"></p>
+                <button class="button button--ghost button--small" id="admin-variacao-add" type="button">Adicionar variação</button>
+              </fieldset>
+
+              <div class="admin-checks">
+                <label class="check">
+                  <input type="checkbox" id="admin-produto-ativo" checked>
+                  <span>Ativo</span>
+                </label>
+                <label class="check">
+                  <input type="checkbox" id="admin-produto-publicado" checked>
+                  <span>Publicado na loja</span>
+                </label>
+              </div>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Salvar produto</button>
+                <button class="button button--ghost" id="admin-produto-cancelar" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="admin-module" id="admin-panel-categorias" role="tabpanel" aria-labelledby="admin-tab-categorias" data-admin-panel="categorias" hidden>
+          <div class="admin-toolbar">
+            <p class="admin-count" id="admin-categorias-resumo"></p>
+            <button class="button button--small" id="admin-categoria-new" type="button">Nova categoria</button>
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Categoria</th>
+                  <th scope="col">Produtos</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="admin-categorias-lista"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="admin-categorias-vazio" hidden>Nenhuma categoria cadastrada.</p>
+
+          <div class="panel admin-editor" id="admin-categoria-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Categoria</p>
+                <h2 id="admin-categoria-titulo">Nova categoria</h2>
+              </div>
+            </div>
+
+            <form id="admin-categoria-form" novalidate>
+              <input type="hidden" id="admin-categoria-id">
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Nome</span>
+                  <input id="admin-categoria-nome" name="nome" maxlength="60" autocomplete="off" aria-describedby="admin-categoria-nome-erro">
+                  <span class="field__error" id="admin-categoria-nome-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Slug</span>
+                  <input id="admin-categoria-slug" name="slug" maxlength="60" autocomplete="off" spellcheck="false" aria-describedby="admin-categoria-slug-erro">
+                  <span class="field__error" id="admin-categoria-slug-erro"></span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Descrição</span>
+                <textarea id="admin-categoria-descricao" name="descricao" rows="3" maxlength="240"></textarea>
+              </label>
+
+              <label class="check">
+                <input type="checkbox" id="admin-categoria-ativo" checked>
+                <span>Ativa</span>
+              </label>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Salvar categoria</button>
+                <button class="button button--ghost" id="admin-categoria-cancelar" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="admin-module" id="admin-panel-pedidos" role="tabpanel" aria-labelledby="admin-tab-pedidos" data-admin-panel="pedidos" hidden>
+          <div class="admin-toolbar">
+            <div class="admin-filters">
+              <label class="field admin-filter">
+                <span class="sr-only">Filtrar por status do pedido</span>
+                <select id="admin-pedidos-status"></select>
+              </label>
+            </div>
+            <p class="admin-count" id="admin-pedidos-resumo"></p>
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Pedido</th>
+                  <th scope="col">Cliente</th>
+                  <th scope="col">Data</th>
+                  <th scope="col">Total</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="admin-pedidos-lista"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="admin-pedidos-vazio" hidden>Nenhum pedido encontrado com o filtro atual.</p>
+
+          <div class="panel admin-editor admin-order" id="admin-pedido-detalhe" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Detalhes do pedido</p>
+                <h2 id="admin-pedido-titulo">Pedido</h2>
+              </div>
+              <button class="button button--ghost button--small" id="admin-pedido-fechar" type="button">Fechar</button>
+            </div>
+            <div id="admin-pedido-conteudo"></div>
+          </div>
+        </section>
+
+        <section class="admin-module" id="admin-panel-usuarios" role="tabpanel" aria-labelledby="admin-tab-usuarios" data-admin-panel="usuarios" hidden>
+          <div class="admin-toolbar">
+            <div class="admin-filters">
+              <label class="field admin-search">
+                <span class="sr-only">Buscar usuários</span>
+                <input id="admin-usuarios-busca" type="search" placeholder="Buscar por nome ou e-mail" autocomplete="off">
+              </label>
+            </div>
+            <p class="admin-count" id="admin-usuarios-resumo"></p>
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Nome</th>
+                  <th scope="col">E-mail</th>
+                  <th scope="col">Perfil</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Criado em</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="admin-usuarios-lista"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="admin-usuarios-vazio" hidden>Nenhum usuário encontrado.</p>
+
+          <div class="panel admin-editor" id="admin-usuario-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Usuário</p>
+                <h2 id="admin-usuario-titulo">Editar usuário</h2>
+              </div>
+            </div>
+
+            <form id="admin-usuario-form" novalidate>
+              <input type="hidden" id="admin-usuario-id">
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Nome</span>
+                  <input id="admin-usuario-nome" name="nome" maxlength="80" autocomplete="off" aria-describedby="admin-usuario-nome-erro">
+                  <span class="field__error" id="admin-usuario-nome-erro"></span>
+                </label>
+                <label class="field">
+                  <span>E-mail</span>
+                  <input id="admin-usuario-email" name="email" type="email" maxlength="120" autocomplete="off" aria-describedby="admin-usuario-email-erro">
+                  <span class="field__error" id="admin-usuario-email-erro"></span>
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field">
+                  <span>Perfil</span>
+                  <select id="admin-usuario-perfil" name="tipoPerfil" aria-describedby="admin-usuario-perfil-erro">
+                    <option value="CLIENTE">Cliente</option>
+                    <option value="ADMIN">Administrador</option>
+                  </select>
+                  <span class="field__error" id="admin-usuario-perfil-erro"></span>
+                </label>
+                <label class="field">
+                  <span>Status</span>
+                  <select id="admin-usuario-ativo" name="ativo">
+                    <option value="true">Ativo</option>
+                    <option value="false">Inativo</option>
+                  </select>
+                </label>
+              </div>
+
+              <p class="muted" id="admin-usuario-aviso" hidden>
+                Você não pode alterar o perfil nem desativar a própria conta.
+              </p>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Salvar usuário</button>
+                <button class="button button--ghost" id="admin-usuario-cancelar" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      <div class="panel admin-theme" id="admin-theme">
+        <div class="admin-head">
+          <div>
+            <p class="eyebrow">Aparência da loja</p>
+            <h2>Temas sazonais</h2>
+            <p class="muted">
+              Escolha as cores da loja, crie temas e programe a troca automática por período.
+              As preferências ficam salvas neste navegador.
+            </p>
+          </div>
+          <div class="admin-head__actions">
+            <button class="button button--small" id="theme-new" type="button">Criar tema</button>
+            <button class="button button--ghost button--small" id="theme-restore" type="button">Restaurar padrão</button>
+          </div>
+        </div>
+
+        <label class="theme-mode" for="theme-mode">
+          <input type="checkbox" id="theme-mode">
+          <span>
+            <strong>Aplicar temas agendados automaticamente</strong>
+            <span class="muted">Quando desmarcado, somente o tema selecionado é aplicado.</span>
+          </span>
+        </label>
+
+        <p class="theme-current" id="theme-current" aria-live="polite"></p>
+
+        <div class="theme-grid" id="theme-grid"></div>
+
+        <div class="theme-workspace" id="theme-workspace">
+          <div class="panel theme-editor" id="theme-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Editor de aparência</p>
+                <h2 id="theme-editor-title">Criar tema</h2>
+              </div>
+            </div>
+
+            <div class="theme-builtin-summary" id="theme-builtin-summary" hidden>
+              <span class="theme-builtin-summary__swatches" aria-hidden="true">
+                <span class="theme-builtin-summary__swatch" id="theme-builtin-primary"></span>
+                <span class="theme-builtin-summary__swatch" id="theme-builtin-logo"></span>
+              </span>
+              <span id="theme-builtin-name"></span>
+            </div>
+
+            <form id="theme-form" novalidate>
+              <input type="hidden" id="theme-id">
+              <input type="hidden" id="theme-intent" value="save">
+
+              <div id="theme-color-fields">
+                <label class="field">
+                  <span>Nome do tema</span>
+                  <input id="theme-name" name="nome" maxlength="40" autocomplete="off" aria-describedby="theme-name-error">
+                  <span class="field__error" id="theme-name-error" data-error-for="nome"></span>
+                </label>
+
+                <label class="field">
+                  <span>Estação</span>
+                  <select id="theme-season" name="estacao">
+                    <option value="primavera">Primavera</option>
+                    <option value="verao">Verão</option>
+                    <option value="outono">Outono</option>
+                    <option value="inverno">Inverno</option>
+                    <option value="personalizado">Personalizado</option>
+                  </select>
+                </label>
+
+                <div class="field-row">
+                  <label class="field">
+                    <span>Cor principal</span>
+                    <div class="color-field">
+                      <input id="theme-primary-color" type="color" value="#6b776a" aria-label="Selecionar cor principal">
+                      <input id="theme-primary-hex" name="primaria" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="theme-primary-error">
+                    </div>
+                    <span class="field__error" id="theme-primary-error" data-error-for="primaria"></span>
+                  </label>
+
+                  <label class="field">
+                    <span>Cor da logo</span>
+                    <div class="color-field">
+                      <input id="theme-logo-color" type="color" value="#6b776a" aria-label="Selecionar cor da logo">
+                      <input id="theme-logo-hex" name="logo" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="theme-logo-error">
+                    </div>
+                    <span class="field__error" id="theme-logo-error" data-error-for="logo"></span>
+                  </label>
+                </div>
+              </div>
+
+              <fieldset class="theme-schedule">
+                <legend>Quando aplicar</legend>
+                <label class="check">
+                  <input type="checkbox" id="theme-schedule-enabled">
+                  <span>Agendar este tema por um período</span>
+                </label>
+                <div class="field-row" id="theme-schedule-fields" hidden>
+                  <label class="field">
+                    <span>Início</span>
+                    <input id="theme-start" type="datetime-local">
+                  </label>
+                  <label class="field">
+                    <span>Fim</span>
+                    <input id="theme-end" type="datetime-local">
+                  </label>
+                </div>
+                <p class="field__error" id="theme-schedule-error"></p>
+                <p class="muted theme-schedule__hint">
+                  No modo automático, o período agendado tem prioridade sobre o tema selecionado.
+                </p>
+              </fieldset>
+
+              <div class="theme-form-actions">
+                <button class="button" id="theme-save" type="submit">Salvar tema</button>
+                <button class="button button--secondary" id="theme-save-apply" type="submit">Salvar e aplicar</button>
+                <button class="button button--ghost" id="theme-cancel" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+
+          <aside class="panel theme-preview-panel" aria-labelledby="theme-preview-title">
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Prévia</p>
+                <h2 id="theme-preview-title">Como a loja vai ficar</h2>
+              </div>
+              <span class="badge badge--custom" id="theme-preview-label">Tema atual</span>
+            </div>
+
+            <div class="theme-preview" id="theme-preview">
+              <div class="theme-preview__browser">
+                <div class="theme-preview__bar" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="theme-preview__header">
+                  <span class="theme-preview__logo" aria-hidden="true"></span>
+                  <span class="theme-preview__search" aria-hidden="true"></span>
+                  <span class="theme-preview__icon" aria-hidden="true"></span>
+                </div>
+                <div class="theme-preview__body">
+                  <div class="theme-preview__hero">
+                    <p class="theme-preview__eyebrow">Nova coleção</p>
+                    <h3>Leveza para todos os dias</h3>
+                    <span class="theme-preview__button">Ver produtos</span>
+                  </div>
+                  <div class="theme-preview__card">
+                    <span class="theme-preview__card-media" aria-hidden="true"></span>
+                    <strong>Blusa Lara</strong>
+                    <span>R$ 28,00</span>
+                    <span class="theme-preview__badge">Favorito</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="theme-preview__hint" id="theme-preview-hint"></p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="acesso-negado" class="page" hidden aria-labelledby="acesso-negado-title">
+      <div class="panel panel--narrow panel--centered">
+        <h1 id="acesso-negado-title" tabindex="-1">Acesso restrito</h1>
+        <p>Esta área é exclusiva para administradores da Maréa.</p>
+        <a class="button" href="#catalogo">Voltar à loja</a>
       </div>
     </section>
   </main>
@@ -257,13 +1083,18 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/session.js"></script>
+  <script src="js/admin-data.js"></script>
   <script src="js/store.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/search.js"></script>
   <script src="js/catalog.js"></script>
   <script src="js/cart.js"></script>
   <script src="js/checkout.js"></script>
+  <script src="js/account.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/admin.js"></script>
   <script src="js/router.js"></script>
   <script src="js/main.js"></script>
 </body>
