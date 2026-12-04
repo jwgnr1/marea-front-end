@@ -804,6 +804,17 @@
                 <button class="button button--ghost button--small" id="admin-variacao-add" type="button">Adicionar variação</button>
               </fieldset>
 
+              <fieldset class="admin-color-images" id="admin-cores-imagens">
+                <legend>Imagens por cor</legend>
+                <p class="muted admin-color-images__hint">
+                  Escolha uma foto para cada cor cadastrada acima. A foto principal do produto muda
+                  automaticamente quando o cliente seleciona a cor. Cores sem foto própria usam a
+                  imagem geral do produto.
+                </p>
+                <div id="admin-cores-imagens-lista"></div>
+                <p class="field__error" id="admin-produto-cores-erro"></p>
+              </fieldset>
+
               <div class="admin-checks">
                 <label class="check">
                   <input type="checkbox" id="admin-produto-ativo" checked>

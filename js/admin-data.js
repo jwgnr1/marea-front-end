@@ -159,6 +159,29 @@
     };
   }
 
+  /*
+   * Mapa local cor -> imagem. O backend ainda não possui imagem por variação,
+   * por isso a associação fica no produto apenas neste navegador, sem alterar
+   * o formato de `variacoes` enviado futuramente para a API.
+   */
+  function normalizeColorImages(raw) {
+    var result = {};
+
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+
+    Object.keys(raw).forEach(function (color) {
+      var name = String(color || "").trim();
+      var value = raw[color];
+
+      if (!name || value === undefined || value === null) return;
+
+      var image = String(value).trim();
+      if (image) result[name] = image;
+    });
+
+    return result;
+  }
+
   function normalizeProduct(raw, index) {
     var categoryId = raw && raw.categoriaId != null ? Number(raw.categoriaId) : null;
     var category = findCategory(categoryId);
@@ -196,6 +219,7 @@
       imagemUrl: raw && raw.imagemUrl !== undefined && raw.imagemUrl !== null
         ? String(raw.imagemUrl)
         : "img/produto.jpg",
+      imagensPorCor: normalizeColorImages(raw && raw.imagensPorCor),
       guiaMedidas: String(raw && raw.guiaMedidas || ""),
       ativo: raw ? raw.ativo !== false : true,
       publicado: raw ? raw.publicado !== false : true,
@@ -778,9 +802,24 @@
         return variation.cor || variation.tamanho || variation.sku;
       });
 
-    var nextVariationId = variations.reduce(function (max, variation) {
-      return Math.max(max, variation.id || 0);
-    }, 0) + 1;
+    /*
+     * Os IDs de variação são usados pelo carrinho para localizar o produto.
+     * Por isso precisam ser únicos entre todos os produtos, não apenas dentro
+     * do produto que está sendo salvo.
+     */
+    var highestId = 0;
+
+    products.forEach(function (product) {
+      (product.variacoes || []).forEach(function (variation) {
+        highestId = Math.max(highestId, Number(variation.id) || 0);
+      });
+    });
+
+    variations.forEach(function (variation) {
+      highestId = Math.max(highestId, Number(variation.id) || 0);
+    });
+
+    var nextVariationId = highestId + 1;
 
     var seenSku = {};
 
@@ -856,6 +895,17 @@
       return Number(product.id) === id;
     });
 
+    var colorNames = {};
+    variations.forEach(function (variation) {
+      if (variation.cor) colorNames[variation.cor] = true;
+    });
+
+    var incomingImages = normalizeColorImages(data.imagensPorCor);
+    var imagensPorCor = {};
+    Object.keys(incomingImages).forEach(function (color) {
+      if (colorNames[color]) imagensPorCor[color] = incomingImages[color];
+    });
+
     var product = {
       id: index >= 0 ? id : nextId(products),
       categoriaId: category.id,
@@ -868,6 +918,7 @@
       imagemUrl: data.imagemUrl !== undefined && data.imagemUrl !== null
         ? String(data.imagemUrl).trim()
         : "img/produto.jpg",
+      imagensPorCor: imagensPorCor,
       guiaMedidas: String(data.guiaMedidas || "").trim(),
       ativo: data.ativo !== false,
       publicado: data.publicado !== false,

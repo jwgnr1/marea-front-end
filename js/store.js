@@ -115,6 +115,14 @@
     return fromSize(state.selectedSize);
   }
 
+  function imageFor(product, cor) {
+    var map = product.imagensPorCor || {};
+
+    if (cor && map[cor]) return map[cor];
+
+    return product.imagemUrl || product.imagem || PRODUCT.image;
+  }
+
   function snapshot(found) {
     var product = found.product;
     var variation = found.variation;
@@ -130,7 +138,7 @@
       cor: variation.cor || "",
       sku: variation.sku || "",
       preco: Number(product.preco) || 0,
-      imagem: product.imagemUrl || product.imagem || PRODUCT.image,
+      imagem: imageFor(product, variation.cor),
       quantity: 1
     };
   }

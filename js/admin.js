@@ -28,6 +28,9 @@
   var userSearch = "";
   var editing = { product: null, category: null, order: null, user: null };
   var productImage = { file: null, dataUrl: null, removing: false, savedRef: "" };
+  var colorImages = {};
+  var originalColorImages = [];
+  var lastColorList = "";
 
   function byId(id) {
     return document.getElementById(id);
@@ -176,6 +179,7 @@
     els.productMeasures = byId("admin-produto-medidas");
     els.variationsList = byId("admin-variacoes-lista");
     els.variationAdd = byId("admin-variacao-add");
+    els.colorImagesList = byId("admin-cores-imagens-lista");
     els.productActive = byId("admin-produto-ativo");
     els.productPublished = byId("admin-produto-publicado");
     els.productCancel = byId("admin-produto-cancelar");
@@ -187,6 +191,7 @@
       preco: errorEntry("admin-produto-preco-erro", "admin-produto-preco"),
       estoque: errorEntry("admin-produto-estoque-erro", "admin-produto-estoque"),
       imagem: errorEntry("admin-produto-imagem-erro", "admin-produto-imagem"),
+      cores: errorEntry("admin-produto-cores-erro", null),
       variacoes: errorEntry("admin-produto-variacoes-erro", null)
     };
 
@@ -552,6 +557,191 @@
     );
   }
 
+  /* Imagens por cor --------------------------------------------------------- */
+
+  function variationColors() {
+    if (!els.variationsList) return [];
+
+    var colors = [];
+
+    Array.prototype.forEach.call(
+      els.variationsList.querySelectorAll('[data-variation-field="cor"]'),
+      function (input) {
+        var color = String(input.value || "").trim();
+
+        if (color && colors.indexOf(color) < 0) colors.push(color);
+      }
+    );
+
+    return colors;
+  }
+
+  function colorState(color) {
+    if (!colorImages[color]) {
+      colorImages[color] = {
+        file: null,
+        dataUrl: null,
+        removing: false,
+        savedRef: ""
+      };
+    }
+
+    return colorImages[color];
+  }
+
+  function colorPreviewSource(entry) {
+    if (entry.file && entry.dataUrl) return entry.dataUrl;
+    if (entry.removing) return "";
+    return entry.savedRef || "";
+  }
+
+  function colorImageRow(color) {
+    var entry = colorState(color);
+    var source = colorPreviewSource(entry);
+    var status;
+
+    if (entry.file && entry.dataUrl) {
+      status = "Imagem selecionada. Salve o produto para confirmar.";
+    } else if (entry.removing) {
+      status = "A imagem desta cor será removida ao salvar.";
+    } else if (entry.savedRef) {
+      status = "Imagem salva para esta cor.";
+    } else {
+      status = "Sem imagem própria. Usa a imagem geral do produto.";
+    }
+
+    var canRemove = Boolean((entry.file && entry.dataUrl) || entry.savedRef) && !entry.removing;
+
+    return '<div class="color-image" data-color-image-row="' + escapeHTML(color) + '">' +
+      '<div class="color-image__preview">' +
+        '<img src="' + escapeHTML(imageUrl(source)) + '" alt="Prévia da cor ' + escapeHTML(color) + '" width="72" height="108">' +
+      "</div>" +
+      '<div class="color-image__body">' +
+        '<strong class="color-image__name">' + escapeHTML(color) + "</strong>" +
+        '<p class="color-image__status">' + status + "</p>" +
+        '<div class="color-image__actions">' +
+          '<button type="button" class="button button--secondary button--small" data-color-image-pick>Escolher imagem</button>' +
+          '<input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-color-image-input>' +
+          '<button type="button" class="button button--ghost button--small" data-color-image-remove' +
+            (canRemove ? "" : " hidden") + ">Remover imagem</button>" +
+        "</div>" +
+        '<span class="field__error" data-color-image-error></span>' +
+      "</div>" +
+    "</div>";
+  }
+
+  function renderColorImages(force) {
+    if (!els.colorImagesList) return;
+
+    var colors = variationColors();
+    var key = colors.join("|");
+
+    if (!force && key === lastColorList) return;
+    lastColorList = key;
+
+    if (!colors.length) {
+      els.colorImagesList.innerHTML =
+        '<p class="muted admin-color-images__empty">' +
+          "Adicione variações com cor para definir uma imagem específica para cada cor." +
+        "</p>";
+      return;
+    }
+
+    els.colorImagesList.innerHTML = colors.map(colorImageRow).join("");
+  }
+
+  function setColorImageError(color, message) {
+    if (!els.colorImagesList) return;
+
+    var row = Array.prototype.filter.call(
+      els.colorImagesList.querySelectorAll("[data-color-image-row]"),
+      function (entry) {
+        return entry.getAttribute("data-color-image-row") === color;
+      }
+    )[0];
+
+    var error = row && row.querySelector("[data-color-image-error]");
+    if (error) error.textContent = message || "";
+  }
+
+  function onColorImageChange(event) {
+    var input = event.target.closest("[data-color-image-input]");
+    if (!input) return;
+
+    var row = input.closest("[data-color-image-row]");
+    var color = row ? row.getAttribute("data-color-image-row") : "";
+    var file = input.files && input.files[0];
+
+    if (!file || !color) return;
+
+    var problem = validateImageFile(file);
+
+    if (problem) {
+      setColorImageError(color, problem);
+      input.value = "";
+      return;
+    }
+
+    setColorImageError(color, "");
+
+    Marea.productImages.read(file).then(function (dataUrl) {
+      var entry = colorState(color);
+      entry.file = file;
+      entry.dataUrl = dataUrl;
+      entry.removing = false;
+      renderColorImages(true);
+    }).catch(function (erro) {
+      setColorImageError(color, erro.message || "Não foi possível ler a imagem.");
+      input.value = "";
+    });
+  }
+
+  function onColorImageRemove(event) {
+    var button = event.target.closest("[data-color-image-remove]");
+    if (!button) return;
+
+    var row = button.closest("[data-color-image-row]");
+    var color = row ? row.getAttribute("data-color-image-row") : "";
+    if (!color) return;
+
+    var entry = colorState(color);
+    entry.file = null;
+    entry.dataUrl = null;
+    entry.removing = true;
+    setColorImageError(color, "");
+    renderColorImages(true);
+  }
+
+  function resolveColorImages() {
+    var colors = variationColors();
+    var output = {};
+    var created = [];
+
+    return colors.reduce(function (chain, color) {
+      return chain.then(function () {
+        var entry = colorImages[color] || {};
+
+        if (entry.file) {
+          return Marea.productImages.save(entry.file).then(function (ref) {
+            output[color] = ref;
+            created.push(ref);
+          });
+        }
+
+        if (entry.removing) return;
+
+        if (entry.savedRef) output[color] = entry.savedRef;
+      });
+    }, Promise.resolve()).then(function () {
+      return { images: output, created: created };
+    }, function (erro) {
+      created.forEach(function (ref) {
+        Marea.productImages.remove(ref);
+      });
+      throw erro;
+    });
+  }
+
   function renderProductImage(value, status) {
     if (!els.productImagePreview) return;
 
@@ -671,7 +861,29 @@
     els.productPublished.checked = product ? product.publicado : true;
 
     fillProductCategorySelect(product ? product.categoriaId : null);
+
+    colorImages = {};
+    originalColorImages = [];
+    lastColorList = "";
+
+    var savedColorImages = product && product.imagensPorCor ? product.imagensPorCor : {};
+
+    Object.keys(savedColorImages).forEach(function (color) {
+      var ref = savedColorImages[color];
+      if (!ref) return;
+
+      colorImages[color] = {
+        file: null,
+        dataUrl: null,
+        removing: false,
+        savedRef: ref
+      };
+
+      if (Marea.productImages.isReference(ref)) originalColorImages.push(ref);
+    });
+
     renderVariations(product ? product.variacoes : []);
+    renderColorImages(true);
     refreshProductImage();
 
     els.productEditor.hidden = false;
@@ -687,6 +899,9 @@
     els.productForm.reset();
     els.productImageInput.value = "";
     productImage = { file: null, dataUrl: null, removing: false, savedRef: "" };
+    colorImages = {};
+    originalColorImages = [];
+    lastColorList = "";
     clearErrors(els.productErrors);
   }
 
@@ -697,6 +912,7 @@
     var submit = els.productForm.querySelector('button[type="submit"]');
     var originalLabel = submit ? submit.textContent : "";
     var createdRef = null;
+    var createdColorRefs = [];
 
     if (submit) {
       submit.disabled = true;
@@ -717,6 +933,14 @@
 
       return { value: els.productImage.value, changed: false };
     }).then(function (image) {
+      return resolveColorImages().then(function (colors) {
+        createdColorRefs = colors.created;
+        return { image: image, colors: colors };
+      });
+    }).then(function (result) {
+      var image = result.image;
+      var colorResult = result.colors;
+
       try {
         data.saveProduct({
           id: els.productId.value ? Number(els.productId.value) : null,
@@ -726,6 +950,7 @@
           preco: els.productPrice.value,
           estoque: els.productStock.value,
           imagemUrl: image.value,
+          imagensPorCor: colorResult.images,
           descricao: els.productDescription.value,
           guiaMedidas: els.productMeasures.value,
           ativo: els.productActive.checked,
@@ -736,6 +961,9 @@
         if (createdRef && Marea.productImages.isReference(createdRef)) {
           Marea.productImages.remove(createdRef);
         }
+        createdColorRefs.forEach(function (ref) {
+          Marea.productImages.remove(ref);
+        });
         throw erro;
       }
 
@@ -744,6 +972,14 @@
           Marea.productImages.isReference(productImage.savedRef)) {
         Marea.productImages.remove(productImage.savedRef);
       }
+
+      var usedRefs = Object.keys(colorResult.images).map(function (color) {
+        return colorResult.images[color];
+      });
+
+      originalColorImages.forEach(function (ref) {
+        if (usedRefs.indexOf(ref) < 0) Marea.productImages.remove(ref);
+      });
 
       var wasEditing = Boolean(editing.product);
       closeProduct();
@@ -1328,11 +1564,16 @@
 
       els.variationsList.insertAdjacentHTML("beforeend", variationRow(null));
       syncStockField();
+      renderColorImages();
     });
 
     els.variationsList.addEventListener("input", function (event) {
       if (event.target.closest('[data-variation-field="estoque"]')) {
         syncStockField();
+      }
+
+      if (event.target.closest('[data-variation-field="cor"]')) {
+        renderColorImages();
       }
     });
 
@@ -1349,7 +1590,23 @@
       }
 
       syncStockField();
+      renderColorImages();
     });
+
+    els.colorImagesList.addEventListener("click", function (event) {
+      var pick = event.target.closest("[data-color-image-pick]");
+
+      if (pick) {
+        var pickRow = pick.closest("[data-color-image-row]");
+        var pickInput = pickRow && pickRow.querySelector("[data-color-image-input]");
+        if (pickInput) pickInput.click();
+        return;
+      }
+
+      onColorImageRemove(event);
+    });
+
+    els.colorImagesList.addEventListener("change", onColorImageChange);
 
     els.categoryNew.addEventListener("click", function () {
       openCategory(null);

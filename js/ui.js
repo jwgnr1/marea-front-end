@@ -39,10 +39,29 @@
     }, 1800);
   }
 
-  function productImage(product) {
-    var value = product.imagemUrl !== undefined && product.imagemUrl !== null
-      ? product.imagemUrl
-      : (product.imagem || PRODUCT.image);
+  function colorImage(product, color) {
+    if (!product || !color || !product.imagensPorCor) return "";
+
+    var map = product.imagensPorCor;
+    var value = map[String(color).trim()];
+
+    return value !== undefined && value !== null ? String(value) : "";
+  }
+
+  function productImage(product, color) {
+    var value = colorImage(product, color);
+
+    if (!value) {
+      value = product.imagemUrl !== undefined && product.imagemUrl !== null
+        ? product.imagemUrl
+        : (product.imagem || "");
+    }
+
+    if (!value && product.imagensPorCor) {
+      value = Object.keys(product.imagensPorCor)
+        .map((key) => product.imagensPorCor[key])
+        .filter(Boolean)[0] || "";
+    }
 
     if (Marea.productImages && typeof Marea.productImages.url === "function") {
       return Marea.productImages.url(value);
@@ -202,7 +221,7 @@
       `ou ${installments}x de ${formatBRL((Number(item.preco || item.price) || 0) / installments)} sem juros`;
     select("#product-description").textContent = item.descricao || "";
 
-    image.src = productImage(item);
+    image.src = productImage(item, color);
     image.alt = item.nome || item.name || "Produto";
 
     const colorWrap = select("#product-colors-wrap");
@@ -288,7 +307,7 @@
   function itemImage(item) {
     if (item.produtoId != null && Marea.adminData && typeof Marea.adminData.getProduct === "function") {
       const product = Marea.adminData.getProduct(item.produtoId);
-      if (product) return productImage(product);
+      if (product) return productImage(product, item.cor);
     }
 
     return productImage({ imagemUrl: item.imagem });
