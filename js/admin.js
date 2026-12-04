@@ -473,9 +473,9 @@
   function productRow(product) {
     var status = flagBadge(product.publicado, "Publicado", "Rascunho") + " " +
       flagBadge(product.ativo, "Ativo", "Inativo");
-    var publishButton = product.publicado
-      ? '<button type="button" class="button button--ghost button--small" disabled title="A API não permite despublicar. Desative o produto para retirá-lo da loja.">Publicado</button>'
-      : '<button type="button" class="button button--ghost button--small" data-product-action="toggle-publicado" data-product-id="' + product.id + '">Publicar</button>';
+    var publishButton = '<button type="button" class="button button--ghost button--small" data-product-action="toggle-publicado" data-product-id="' + product.id + '">' +
+      (product.publicado ? "Despublicar" : "Publicar") +
+      "</button>";
 
     return "<tr>" +
       "<td>" +
@@ -819,10 +819,18 @@
     }
 
     if (action === "toggle-publicado") {
-      data.setProductFlag(id, "publicado", true).then(function () {
-        toast("Produto publicado.");
+      var willPublish = !product.publicado;
+
+      if (!willPublish && !window.confirm(
+          'Despublicar o produto "' + product.nome +
+          '"? Ele sairá da vitrine, mas continuará ativo no painel.')) {
+        return;
+      }
+
+      data.setProductFlag(id, "publicado", willPublish).then(function () {
+        toast(willPublish ? "Produto publicado." : "Produto despublicado.");
       }).catch(function (erro) {
-        toast(erro.message || "Não foi possível publicar o produto.");
+        toast(erro.message || "Não foi possível alterar a publicação do produto.");
       });
       return;
     }

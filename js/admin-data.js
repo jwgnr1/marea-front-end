@@ -619,15 +619,10 @@
 
   function setProductFlag(id, flag, value) {
     if (flag === "publicado") {
-      if (!value) {
-        return Promise.reject(new Error(
-          "A API não permite despublicar um produto. Use Desativar para tirá-lo da loja."
-        ));
-      }
-
-      return api.patch("/produtos/" + id + "/publicar").then(function () {
-        return loadProducts();
-      });
+      return api.patch("/produtos/" + id + (value ? "/publicar" : "/despublicar"))
+        .then(function () {
+          return loadProducts();
+        });
     }
 
     if (flag === "ativo") {

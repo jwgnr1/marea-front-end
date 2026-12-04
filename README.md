@@ -175,7 +175,7 @@ imagem.
   reconcilia o carrinho quando o catálogo carrega.
 - A criação do pedido usa `Idempotency-Key` e reenvia automaticamente uma vez em
   `409`.
-- A API não permite despublicar um produto: para retirá-lo da loja, desative-o.
+- Um produto publicado pode ser despublicado pelo painel: ele sai da vitrine sem ser desativado e pode ser publicado novamente depois.
 - O `precoCusto` é usado nos relatórios e não volta na edição do produto; deixar o
   campo vazio preserva o custo atual.
 - O pagamento não é processado pelo sistema: o pedido é registrado e a
