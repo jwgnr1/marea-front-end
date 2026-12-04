@@ -6,7 +6,20 @@
 
   const select = (selector, scope = document) => scope.querySelector(selector);
 
-  const formatBRL = (value) => `R$ ${value.toFixed(2).replace(".", ",")}`;
+  const escapeHTML = (value) =>
+    String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+
+  const formatBRL = (value) => {
+    const number = Number(value);
+    const safe = Number.isFinite(number) ? number : 0;
+    return `R$ ${safe.toFixed(2).replace(".", ",")}`;
+  };
 
   const icon = (name) =>
     `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
@@ -26,25 +39,64 @@
     }, 1800);
   }
 
-  function renderCatalog() {
+  function productImage(product) {
+    var value = product.imagemUrl !== undefined && product.imagemUrl !== null
+      ? product.imagemUrl
+      : (product.imagem || PRODUCT.image);
+
+    if (Marea.productImages && typeof Marea.productImages.url === "function") {
+      return Marea.productImages.url(value);
+    }
+
+    return value || PRODUCT.image;
+  }
+
+  function categoryLabel(product) {
+    return product.categoriaNome || product.category || "";
+  }
+
+  function hasStock(product) {
+    return (product.variacoes || []).some(
+      (variation) => variation.ativo && Number(variation.estoque) > 0
+    );
+  }
+
+  function renderCatalog(products) {
     const grid = select("#product-grid");
     if (!grid) return;
 
-    grid.innerHTML = CATALOG.map((product, index) => {
-      const isFavorite = store.state.favorites.has(index);
+    const list = Array.isArray(products)
+      ? products
+      : (Marea.catalog && Marea.catalog.getVisibleProducts
+        ? Marea.catalog.getVisibleProducts()
+        : CATALOG);
+
+    if (!list.length) {
+      grid.innerHTML =
+        '<p class="panel catalog-empty">Nenhum produto encontrado. Ajuste a busca ou os filtros.</p>';
+      return;
+    }
+
+    grid.innerHTML = list.map((product) => {
+      const id = product.id;
+      const name = escapeHTML(product.nome || product.name || "Produto");
+      const available = hasStock(product);
+      const isFavorite = store.isFavorite(id);
+      const image = productImage(product);
 
       return `
         <article class="product-card">
           <div class="product-card__media">
-            <a class="product-card__link" href="#produto" aria-label="Ver ${product.name}">
-              <img src="${product.image}" alt="${product.name}" loading="lazy" width="300" height="450">
+            <a class="product-card__link" href="#produto" data-product-link="${id}" aria-label="Ver ${name}">
+              <img src="${escapeHTML(image)}" alt="${name}" loading="lazy" width="300" height="450">
             </a>
+            ${available ? "" : '<span class="product-card__badge">Esgotado</span>'}
             <div class="product-card__tools">
               <button
                 type="button"
                 class="icon-button${isFavorite ? " is-active" : ""}"
-                data-favorite="${index}"
-                aria-label="Favoritar ${product.name}"
+                data-favorite="${id}"
+                aria-label="Favoritar ${name}"
                 aria-pressed="${isFavorite}"
               >
                 ${icon("heart")}
@@ -52,44 +104,194 @@
               <button
                 type="button"
                 class="icon-button"
-                data-add-to-cart="${index}"
-                aria-label="Adicionar ${product.name} ao carrinho"
+                data-add-to-cart="${id}"
+                aria-label="Adicionar ${name} ao carrinho"
+                ${available ? "" : "disabled"}
               >
                 ${icon("cart")}
               </button>
             </div>
           </div>
-          <h2 class="product-card__title">${product.name}</h2>
-          <p class="product-card__price">${formatBRL(product.price)}</p>
+          <h2 class="product-card__title">${name}</h2>
+          <p class="product-card__category">${escapeHTML(categoryLabel(product))}</p>
+          <p class="product-card__price">${formatBRL(product.preco || product.price)}</p>
         </article>
       `;
     }).join("");
   }
 
-  function renderProduct() {
+  function uniqueValues(values) {
+    return values.filter((value, index) => value && values.indexOf(value) === index);
+  }
+
+  function activeVariations(product) {
+    return (product.variacoes || []).filter((variation) => variation.ativo);
+  }
+
+  function variationFor(product, color, size) {
+    return activeVariations(product).filter((variation) => {
+      return String(variation.cor || "") === String(color || "") &&
+        String(variation.tamanho) === String(size);
+    })[0] || null;
+  }
+
+  function fallbackProduct() {
+    if (Marea.adminData && Marea.adminData.getPublicProducts) {
+      const products = Marea.adminData.getPublicProducts();
+      if (products.length) return products[0];
+    }
+
+    const variations = PRODUCT.sizes.map((size, index) => ({
+      id: index + 1,
+      cor: "Sálvia",
+      tamanho: size,
+      estoque: 1,
+      ativo: true
+    }));
+
+    return {
+      id: PRODUCT.id,
+      nome: PRODUCT.name,
+      categoriaNome: PRODUCT.category,
+      preco: PRODUCT.price,
+      descricao: PRODUCT.description,
+      imagemUrl: PRODUCT.image,
+      variacoes: variations
+    };
+  }
+
+  function pickSize(product, color, preferred) {
+    const sizes = uniqueValues(
+      activeVariations(product)
+        .filter((variation) => String(variation.cor || "") === String(color || ""))
+        .map((variation) => variation.tamanho)
+    );
+
+    if (sizes.indexOf(preferred) >= 0) {
+      const variation = variationFor(product, color, preferred);
+      if (variation && Number(variation.estoque) > 0) return preferred;
+    }
+
+    return sizes.filter((size) => {
+      const variation = variationFor(product, color, size);
+      return variation && Number(variation.estoque) > 0;
+    })[0] || sizes[0] || "";
+  }
+
+  function renderProduct(product, selection) {
     const image = select("#product-image");
     if (!image) return;
 
-    select("#product-category").textContent = PRODUCT.category;
-    select("#product-name").textContent = PRODUCT.name;
-    select("#product-price").textContent = formatBRL(PRODUCT.price);
+    const item = product || fallbackProduct();
+    const variations = activeVariations(item);
+    const colors = uniqueValues(variations.map((variation) => variation.cor));
+
+    let color = selection && selection.color;
+    if (colors.indexOf(color) < 0) color = colors[0] || "";
+
+    let size = selection && selection.size;
+    size = pickSize(item, color, size);
+    const variation = variationFor(item, color, size);
+
+    select("#product-category").textContent = categoryLabel(item);
+    select("#product-name").textContent = item.nome || item.name || "Produto";
+    select("#product-price").textContent = formatBRL(item.preco || item.price);
+
+    const installments = Number(item.installments) || 2;
     select("#product-installments").textContent =
-      `ou ${PRODUCT.installments}x de ${formatBRL(PRODUCT.price / PRODUCT.installments)} sem juros`;
-    select("#product-description").textContent = PRODUCT.description;
+      `ou ${installments}x de ${formatBRL((Number(item.preco || item.price) || 0) / installments)} sem juros`;
+    select("#product-description").textContent = item.descricao || "";
 
-    image.src = PRODUCT.image;
-    image.alt = PRODUCT.name;
+    image.src = productImage(item);
+    image.alt = item.nome || item.name || "Produto";
 
-    select("#product-sizes").innerHTML = PRODUCT.sizes
-      .map(
-        (size) => `
-          <label class="size-option">
-            <input type="radio" name="size" value="${size}"${size === store.state.selectedSize ? " checked" : ""}>
-            <span>${size}</span>
+    const colorWrap = select("#product-colors-wrap");
+    const colorGroup = select("#product-colors");
+    if (colorWrap && colorGroup) {
+      const multiple = colors.length > 1;
+      colorWrap.hidden = !multiple;
+      colorGroup.hidden = !multiple;
+
+      colorGroup.innerHTML = multiple
+        ? colors.map((entry) => `
+            <label class="size-option color-option">
+              <input type="radio" name="color" value="${escapeHTML(entry)}"${entry === color ? " checked" : ""}>
+              <span>${escapeHTML(entry)}</span>
+            </label>
+          `).join("")
+        : "";
+    }
+
+    const sizes = uniqueValues(
+      variations
+        .filter((entry) => String(entry.cor || "") === String(color || ""))
+        .map((entry) => entry.tamanho)
+    );
+
+    select("#product-sizes").innerHTML = sizes
+      .map((entry) => {
+        const option = variationFor(item, color, entry);
+        const soldOut = !option || Number(option.estoque) <= 0;
+
+        return `
+          <label class="size-option${soldOut ? " is-disabled" : ""}">
+            <input type="radio" name="size" value="${escapeHTML(entry)}"${entry === size ? " checked" : ""}${soldOut ? " disabled" : ""}>
+            <span>${escapeHTML(entry)}</span>
           </label>
-        `
-      )
+        `;
+      })
       .join("");
+
+    const stock = select("#product-stock");
+    if (stock) {
+      stock.textContent = variation
+        ? (Number(variation.estoque) > 0 ? `${variation.estoque} em estoque` : "Esgotado")
+        : "Produto indisponível";
+    }
+
+    const addButton = select("#add-to-cart");
+    if (addButton) {
+      const available = Boolean(variation && Number(variation.estoque) > 0);
+      addButton.disabled = !available;
+      addButton.textContent = available ? "Adicionar ao carrinho" : "Esgotado";
+    }
+
+    const guideWrap = select("#product-guide-wrap");
+    const guide = select("#product-guide");
+    if (guideWrap && guide) {
+      const text = String(item.guiaMedidas || "").trim();
+      guideWrap.hidden = !text;
+      guide.textContent = text;
+    }
+  }
+
+  function itemName(item) {
+    return item.produtoNome || item.nome || PRODUCT.name;
+  }
+
+  function itemSize(item) {
+    return item.tamanho || item.size || "";
+  }
+
+  function itemDetails(item) {
+    const parts = [];
+    if (item.cor) parts.push(item.cor);
+    if (itemSize(item)) parts.push(`Tamanho ${itemSize(item)}`);
+    return parts.join(" · ");
+  }
+
+  function itemPrice(item) {
+    const price = Number(item.preco);
+    return Number.isFinite(price) && price >= 0 ? price : PRODUCT.price;
+  }
+
+  function itemImage(item) {
+    if (item.produtoId != null && Marea.adminData && typeof Marea.adminData.getProduct === "function") {
+      const product = Marea.adminData.getProduct(item.produtoId);
+      if (product) return productImage(product);
+    }
+
+    return productImage({ imagemUrl: item.imagem });
   }
 
   function renderCart() {
@@ -116,18 +318,18 @@
             .map(
               (item, index) => `
                 <div class="cart-line">
-                  <img class="cart-line__image" src="${PRODUCT.image}" alt="${PRODUCT.name}" width="64" height="96">
+                  <img class="cart-line__image" src="${escapeHTML(itemImage(item))}" alt="${escapeHTML(itemName(item))}" width="64" height="96">
                   <div class="cart-line__info">
-                    <strong>${PRODUCT.name}</strong>
-                    <span class="muted">Tamanho ${item.size}</span>
+                    <strong>${escapeHTML(itemName(item))}</strong>
+                    <span class="muted">${escapeHTML(itemDetails(item))}</span>
                     <button type="button" class="link-button" data-remove="${index}">Remover</button>
                   </div>
                   <div class="quantity" aria-label="Quantidade">
-                    <button type="button" data-decrease="${index}" aria-label="Diminuir quantidade de ${PRODUCT.name}">−</button>
+                    <button type="button" data-decrease="${index}" aria-label="Diminuir quantidade de ${escapeHTML(itemName(item))}">−</button>
                     <span>${item.quantity}</span>
-                    <button type="button" data-increase="${index}" aria-label="Aumentar quantidade de ${PRODUCT.name}">+</button>
+                    <button type="button" data-increase="${index}" aria-label="Aumentar quantidade de ${escapeHTML(itemName(item))}">+</button>
                   </div>
-                  <strong class="cart-line__price">${formatBRL(PRODUCT.price * item.quantity)}</strong>
+                  <strong class="cart-line__price">${formatBRL(itemPrice(item) * item.quantity)}</strong>
                 </div>
               `
             )
@@ -150,8 +352,8 @@
             .map(
               (item) => `
                 <div class="summary-row">
-                  <span>${item.quantity}× ${PRODUCT.name} (${item.size})</span>
-                  <span>${formatBRL(PRODUCT.price * item.quantity)}</span>
+                  <span>${item.quantity}× ${escapeHTML(itemName(item))} (${escapeHTML(itemSize(item) || "Único")})</span>
+                  <span>${formatBRL(itemPrice(item) * item.quantity)}</span>
                 </div>
               `
             )
@@ -166,6 +368,7 @@
   }
 
   Marea.ui = {
+    escapeHTML,
     formatBRL,
     showToast,
     renderCatalog,

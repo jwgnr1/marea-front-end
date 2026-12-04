@@ -54,6 +54,29 @@
 }
 
 @media (max-width: 620px) {
+  .admin-dashboard__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .image-picker {
+    flex-direction: column;
+  }
+
+  .catalog-toolbar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+
+  .catalog-toolbar .field {
+    min-width: 0;
+  }
+
+  .catalog-count {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
   .cart-line {
     display: grid;
     grid-template-columns: 54px 1fr auto;

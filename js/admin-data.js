@@ -193,7 +193,9 @@
       descricao: String(raw && raw.descricao || ""),
       preco: roundMoney(raw && raw.preco),
       estoque: estoque,
-      imagemUrl: String(raw && raw.imagemUrl || "img/produto.jpg"),
+      imagemUrl: raw && raw.imagemUrl !== undefined && raw.imagemUrl !== null
+        ? String(raw.imagemUrl)
+        : "img/produto.jpg",
       guiaMedidas: String(raw && raw.guiaMedidas || ""),
       ativo: raw ? raw.ativo !== false : true,
       publicado: raw ? raw.publicado !== false : true,
@@ -749,6 +751,26 @@
     return product ? clone(product) : null;
   }
 
+  function getActiveCategories() {
+    ensureLoaded();
+
+    return clone(categories.filter(function (category) {
+      return category.ativo;
+    }));
+  }
+
+  function getPublicProducts() {
+    ensureLoaded();
+    refreshProductCategoryNames();
+
+    return clone(products.filter(function (product) {
+      if (!product.ativo || !product.publicado) return false;
+
+      var category = findCategory(product.categoriaId);
+      return Boolean(category && category.ativo);
+    }));
+  }
+
   function normalizeFormVariations(list) {
     var variations = (Array.isArray(list) ? list : [])
       .map(normalizeVariation)
@@ -843,7 +865,9 @@
       descricao: String(data.descricao || "").trim(),
       preco: roundMoney(preco),
       estoque: estoque,
-      imagemUrl: String(data.imagemUrl || "img/produto.jpg").trim() || "img/produto.jpg",
+      imagemUrl: data.imagemUrl !== undefined && data.imagemUrl !== null
+        ? String(data.imagemUrl).trim()
+        : "img/produto.jpg",
       guiaMedidas: String(data.guiaMedidas || "").trim(),
       ativo: data.ativo !== false,
       publicado: data.publicado !== false,
@@ -1289,6 +1313,57 @@
     return clone(order);
   }
 
+  function updateOrderTracking(id, codigoRastreio) {
+    ensureLoaded();
+
+    var order = findOrder(id);
+    if (!order) {
+      throw fieldError("Pedido não encontrado.", "rastreio");
+    }
+
+    var codigo = String(codigoRastreio || "").trim();
+
+    if (!codigo) {
+      throw fieldError("Informe o código de rastreio.", "rastreio");
+    }
+
+    if (codigo.length > 100) {
+      throw fieldError("O código de rastreio deve ter no máximo 100 caracteres.", "rastreio");
+    }
+
+    order.codigoRastreio = codigo;
+    order.atualizadoEm = new Date().toISOString();
+    storage.setJSON(ORDERS_KEY, orders);
+    emit("orders");
+
+    return clone(order);
+  }
+
+  function deleteOrder(id) {
+    ensureLoaded();
+
+    var index = orders.findIndex(function (order) {
+      return Number(order.id) === Number(id);
+    });
+
+    if (index < 0) {
+      throw fieldError("Pedido não encontrado.", "status");
+    }
+
+    if (orders[index].status !== "CANCELADO") {
+      throw fieldError(
+        "Apenas pedidos cancelados podem ser excluídos; cancele o pedido antes.",
+        "status"
+      );
+    }
+
+    orders.splice(index, 1);
+    storage.setJSON(ORDERS_KEY, orders);
+    emit("orders");
+
+    return { ok: true };
+  }
+
   /* API de endereços ------------------------------------------------------- */
 
   function getAddresses(usuarioId) {
@@ -1573,6 +1648,17 @@
     return updated;
   }
 
+  function createAdmin(payload) {
+    if (!Marea.session || typeof Marea.session.createAdmin !== "function") {
+      throw fieldError("Sessão indisponível.", "usuario");
+    }
+
+    return Marea.session.createAdmin(payload).then(function (user) {
+      emit("users");
+      return clone(user);
+    });
+  }
+
   function getSummary() {
     ensureLoaded();
     var users = listUsers();
@@ -1623,10 +1709,12 @@
     PROFILE_LABELS: Object.assign({}, PROFILE_LABELS),
     getCategories: getCategories,
     getCategory: getCategory,
+    getActiveCategories: getActiveCategories,
     saveCategory: saveCategory,
     deleteCategory: deleteCategory,
     getProducts: getProducts,
     getProduct: getProduct,
+    getPublicProducts: getPublicProducts,
     saveProduct: saveProduct,
     setProductFlag: setProductFlag,
     deleteProduct: deleteProduct,
@@ -1643,9 +1731,12 @@
     getNextStatuses: getNextStatuses,
     createOrder: createOrder,
     updateOrderStatus: updateOrderStatus,
+    updateOrderTracking: updateOrderTracking,
+    deleteOrder: deleteOrder,
     cancelExpiredOrders: cancelExpiredOrders,
     listUsers: listUsers,
     updateUser: updateUser,
+    createAdmin: createAdmin,
     getSummary: getSummary,
     subscribe: subscribe,
     reload: reload

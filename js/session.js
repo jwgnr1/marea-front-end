@@ -223,6 +223,55 @@
     });
   }
 
+  function createAdmin(payload) {
+    return new Promise(function (resolve, reject) {
+      var nome = String(payload && payload.nome || "").trim();
+      var email = String(payload && payload.email || "").trim().toLowerCase();
+      var senha = String(payload && payload.senha || "");
+
+      if (nome.length < 3) {
+        reject(sessionError("O nome deve ter pelo menos 3 caracteres.", "nome"));
+        return;
+      }
+      if (!/^\S+@\S+\.\S+$/.test(email)) {
+        reject(sessionError("Informe um e-mail válido.", "email"));
+        return;
+      }
+      if (senha.length < 8 || senha.length > 64 ||
+          !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
+        reject(sessionError(
+          "A senha deve ter entre 8 e 64 caracteres, com ao menos uma letra e um número.",
+          "senha"
+        ));
+        return;
+      }
+
+      var users = readUsers();
+      var exists = users.some(function (user) {
+        return String(user.email || "").toLowerCase() === email;
+      });
+
+      if (exists) {
+        reject(sessionError("Este e-mail já está cadastrado.", "email"));
+        return;
+      }
+
+      var user = {
+        id: nextId(users),
+        nome: nome,
+        email: email,
+        senhaHash: hashPassword(senha),
+        tipoPerfil: "ADMIN",
+        ativo: true,
+        criadoEm: new Date().toISOString()
+      };
+
+      users.push(user);
+      saveUsers(users);
+      resolve(sanitize(user));
+    });
+  }
+
   function changePassword(id, senhaAtual, novaSenha, confirmarSenha) {
     var users = readUsers();
     var index = users.findIndex(function (item) {
@@ -357,6 +406,7 @@
   Marea.session = {
     login: login,
     register: register,
+    createAdmin: createAdmin,
     logout: logout,
     refresh: refresh,
     getUser: getUser,

@@ -218,17 +218,25 @@
   function buildItems() {
     const product = resolveStorefrontProduct();
 
-    if (!product) {
-      throw new Error("O produto da loja não está disponível no catálogo local.");
-    }
-
     return store.state.cart.map((item) => {
+      if (item.variacaoId != null) {
+        return {
+          variacaoId: item.variacaoId,
+          quantidade: item.quantity
+        };
+      }
+
+      if (!product) {
+        throw new Error("O produto da loja não está disponível no catálogo local.");
+      }
+
+      const size = item.tamanho || item.size;
       const variation = product.variacoes.filter((entry) => {
-        return entry.ativo && entry.tamanho === item.size;
-      })[0] || product.variacoes.filter((entry) => entry.tamanho === item.size)[0];
+        return entry.ativo && entry.tamanho === size;
+      })[0] || product.variacoes.filter((entry) => entry.tamanho === size)[0];
 
       if (!variation) {
-        throw new Error(`Não há variação disponível para o tamanho ${item.size}.`);
+        throw new Error(`Não há variação disponível para o tamanho ${size}.`);
       }
 
       return {

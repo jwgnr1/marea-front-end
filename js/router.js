@@ -85,6 +85,10 @@
       Marea.checkout.syncView();
     }
 
+    if (route === "produto" && Marea.catalog && Marea.catalog.renderProduct) {
+      Marea.catalog.renderProduct();
+    }
+
     document.body.dataset.route = route;
     window.scrollTo(0, 0);
   }

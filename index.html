@@ -104,6 +104,33 @@
 
     <section id="catalogo" class="page" aria-labelledby="catalog-title">
       <h1 class="sr-only" id="catalog-title">Catálogo de produtos</h1>
+
+      <div class="catalog-toolbar">
+        <label class="field field--inline">
+          <span>Categoria</span>
+          <select id="catalog-category" name="catalogCategory">
+            <option value="">Todas as categorias</option>
+          </select>
+        </label>
+
+        <label class="field field--inline">
+          <span>Ordenar por</span>
+          <select id="catalog-sort" name="catalogSort">
+            <option value="nome-asc">Nome (A–Z)</option>
+            <option value="preco-asc">Menor preço</option>
+            <option value="preco-desc">Maior preço</option>
+            <option value="recentes">Mais recentes</option>
+          </select>
+        </label>
+
+        <label class="field-check">
+          <input id="catalog-favorites" type="checkbox">
+          <span>Somente favoritos</span>
+        </label>
+
+        <p class="catalog-count" id="catalog-count" aria-live="polite"></p>
+      </div>
+
       <div class="product-grid" id="product-grid"></div>
     </section>
 
@@ -119,14 +146,26 @@
           <p class="price price--large" id="product-price">R$ 28,00</p>
           <p class="muted" id="product-installments">ou 2x de R$ 14,00 sem juros</p>
 
+          <div id="product-colors-wrap" hidden>
+            <h2>Cor</h2>
+            <div class="size-options" id="product-colors" role="radiogroup" aria-label="Cor"></div>
+          </div>
+
           <h2>Tamanho</h2>
           <div class="size-options" id="product-sizes" role="radiogroup" aria-label="Tamanho"></div>
+
+          <p class="muted product-detail__stock" id="product-stock" aria-live="polite"></p>
 
           <button class="button" id="add-to-cart" type="button">Adicionar ao carrinho</button>
 
           <p class="muted product-detail__note" id="product-description">
             Blusa de alça com tecido leve. Troca grátis em até 30 dias.
           </p>
+
+          <div class="product-detail__guide" id="product-guide-wrap" hidden>
+            <h2>Guia de medidas</h2>
+            <p class="muted" id="product-guide"></p>
+          </div>
         </div>
       </div>
     </section>
@@ -579,23 +618,66 @@
         <div class="admin-head">
           <div>
             <p class="eyebrow">Gestão da loja</p>
-            <h2>Produtos, categorias, pedidos e usuários</h2>
+            <h2>Visão geral e cadastros da loja</h2>
             <p class="muted">
-              Administre os dados locais da loja. Nesta fase, as alterações ficam
-              salvas neste navegador e não são enviadas para a API.
+              Acompanhe os indicadores e administre os dados locais da loja. Nesta fase,
+              as alterações ficam salvas neste navegador e não são enviadas para a API.
             </p>
           </div>
           <div class="admin-stats" id="admin-data-summary" aria-live="polite"></div>
         </div>
 
         <div class="admin-tabs" role="tablist" aria-label="Módulos administrativos">
-          <button type="button" role="tab" id="admin-tab-produtos" aria-controls="admin-panel-produtos" aria-selected="true" data-admin-tab="produtos">Produtos</button>
+          <button type="button" role="tab" id="admin-tab-dashboard" aria-controls="admin-panel-dashboard" aria-selected="true" data-admin-tab="dashboard">Visão geral</button>
+          <button type="button" role="tab" id="admin-tab-produtos" aria-controls="admin-panel-produtos" aria-selected="false" data-admin-tab="produtos">Produtos</button>
           <button type="button" role="tab" id="admin-tab-categorias" aria-controls="admin-panel-categorias" aria-selected="false" data-admin-tab="categorias">Categorias</button>
           <button type="button" role="tab" id="admin-tab-pedidos" aria-controls="admin-panel-pedidos" aria-selected="false" data-admin-tab="pedidos">Pedidos</button>
           <button type="button" role="tab" id="admin-tab-usuarios" aria-controls="admin-panel-usuarios" aria-selected="false" data-admin-tab="usuarios">Usuários</button>
         </div>
 
-        <section class="admin-module" id="admin-panel-produtos" role="tabpanel" aria-labelledby="admin-tab-produtos" data-admin-panel="produtos">
+        <section class="admin-module" id="admin-panel-dashboard" role="tabpanel" aria-labelledby="admin-tab-dashboard" data-admin-panel="dashboard">
+          <div class="admin-dashboard">
+            <div class="admin-dashboard__stats" id="admin-dashboard-stats" aria-live="polite"></div>
+
+            <div class="admin-dashboard__grid">
+              <section class="admin-dashboard__card" aria-labelledby="admin-dashboard-status-title">
+                <h3 id="admin-dashboard-status-title">Pedidos por status</h3>
+                <div class="admin-dashboard__status" id="admin-dashboard-status"></div>
+              </section>
+
+              <section class="admin-dashboard__card" aria-labelledby="admin-dashboard-stock-title">
+                <h3 id="admin-dashboard-stock-title">Produtos sem estoque</h3>
+                <div class="admin-dashboard__stock" id="admin-dashboard-stock"></div>
+              </section>
+            </div>
+
+            <section class="admin-dashboard__card" aria-labelledby="admin-dashboard-orders-title">
+              <div class="admin-dashboard__head">
+                <h3 id="admin-dashboard-orders-title">Pedidos recentes</h3>
+                <button type="button" class="button button--ghost button--small" id="admin-dashboard-orders-all">Ver todos os pedidos</button>
+              </div>
+
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Pedido</th>
+                      <th scope="col">Cliente</th>
+                      <th scope="col">Data</th>
+                      <th scope="col">Total</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-dashboard-orders"></tbody>
+                </table>
+              </div>
+              <p class="admin-empty" id="admin-dashboard-orders-empty" hidden>Nenhum pedido registrado ainda.</p>
+            </section>
+          </div>
+        </section>
+
+        <section class="admin-module" id="admin-panel-produtos" role="tabpanel" aria-labelledby="admin-tab-produtos" data-admin-panel="produtos" hidden>
           <div class="admin-toolbar">
             <div class="admin-filters">
               <label class="field admin-search">
@@ -681,11 +763,25 @@
                   <input id="admin-produto-estoque" name="estoque" type="number" min="0" step="1" inputmode="numeric" aria-describedby="admin-produto-estoque-erro">
                   <span class="field__error" id="admin-produto-estoque-erro"></span>
                 </label>
-                <label class="field">
-                  <span>Imagem (caminho ou URL)</span>
-                  <input id="admin-produto-imagem" name="imagemUrl" placeholder="img/produto.jpg" autocomplete="off" aria-describedby="admin-produto-imagem-erro">
+                <div class="field image-field">
+                  <span>Imagem do produto</span>
+                  <div class="image-picker" id="admin-produto-imagem-picker">
+                    <div class="image-picker__preview">
+                      <img id="admin-produto-imagem-preview" alt="Prévia da imagem do produto" width="120" height="180">
+                    </div>
+                    <div class="image-picker__body">
+                      <p class="image-picker__status" id="admin-produto-imagem-status">Nenhuma imagem selecionada.</p>
+                      <div class="image-picker__actions">
+                        <label class="button button--secondary button--small" for="admin-produto-arquivo">Escolher imagem</label>
+                        <input class="sr-only" id="admin-produto-arquivo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" aria-describedby="admin-produto-imagem-erro">
+                        <button class="button button--ghost button--small" id="admin-produto-imagem-remover" type="button" hidden>Remover imagem</button>
+                      </div>
+                      <p class="muted image-picker__hint">JPG, PNG, WebP, GIF ou AVIF, até 8 MB. A foto fica salva neste navegador.</p>
+                    </div>
+                  </div>
+                  <input type="hidden" id="admin-produto-imagem" name="imagemUrl">
                   <span class="field__error" id="admin-produto-imagem-erro"></span>
-                </label>
+                </div>
               </div>
 
               <label class="field">
@@ -839,6 +935,7 @@
               </label>
             </div>
             <p class="admin-count" id="admin-usuarios-resumo"></p>
+            <button class="button button--small" id="admin-admin-new" type="button">Novo administrador</button>
           </div>
 
           <div class="admin-table-wrap">
@@ -907,6 +1004,46 @@
               <div class="admin-form-actions">
                 <button class="button" type="submit">Salvar usuário</button>
                 <button class="button button--ghost" id="admin-usuario-cancelar" type="button">Cancelar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel admin-editor" id="admin-admin-editor" hidden>
+            <div class="admin-head admin-head--compact">
+              <div>
+                <p class="eyebrow">Acesso administrativo</p>
+                <h2>Novo administrador</h2>
+              </div>
+              <button class="button button--ghost button--small" id="admin-admin-cancelar" type="button">Fechar</button>
+            </div>
+
+            <form id="admin-admin-form" novalidate>
+              <div class="field-row">
+                <label class="field">
+                  <span>Nome</span>
+                  <input id="admin-admin-nome" name="nome" maxlength="120" autocomplete="off" aria-describedby="admin-admin-nome-erro">
+                  <span class="field__error" id="admin-admin-nome-erro"></span>
+                </label>
+                <label class="field">
+                  <span>E-mail</span>
+                  <input id="admin-admin-email" name="email" type="email" maxlength="160" autocomplete="off" aria-describedby="admin-admin-email-erro">
+                  <span class="field__error" id="admin-admin-email-erro"></span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Senha inicial</span>
+                <input id="admin-admin-senha" name="senha" type="password" maxlength="64" autocomplete="new-password" aria-describedby="admin-admin-senha-erro">
+                <span class="field__error" id="admin-admin-senha-erro"></span>
+              </label>
+
+              <p class="muted">
+                A senha deve ter entre 8 e 64 caracteres, com ao menos uma letra e um número.
+                A conta será criada com perfil ADMIN e acesso ao painel.
+              </p>
+
+              <div class="admin-form-actions">
+                <button class="button" type="submit">Criar administrador</button>
               </div>
             </form>
           </div>
@@ -1084,6 +1221,7 @@
 
   <script src="js/data.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/image-store.js"></script>
   <script src="js/session.js"></script>
   <script src="js/admin-data.js"></script>
   <script src="js/store.js"></script>

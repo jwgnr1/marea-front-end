@@ -82,6 +82,24 @@
     start();
     if (!input) return;
 
+    input.addEventListener("input", () => {
+      const value = input.value.trim();
+
+      if (value) {
+        window.clearTimeout(timer);
+      } else if (!reducedMotion.matches) {
+        schedule(PAUSE_TIME);
+      }
+
+      if (Marea.catalog && typeof Marea.catalog.setQuery === "function") {
+        Marea.catalog.setQuery(value);
+
+        if (value && Marea.router && Marea.router.currentRoute() !== "catalogo") {
+          Marea.router.navigate("catalogo");
+        }
+      }
+    });
+
     reducedMotion.addEventListener("change", (event) => {
       if (event.matches) {
         window.clearTimeout(timer);
