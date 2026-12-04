@@ -14,12 +14,6 @@
     CANCELADO: "admin-status--cancelado"
   };
 
-  var PAYMENT_LABELS = {
-    pix: "Pix",
-    cartao: "Cartão",
-    boleto: "Boleto"
-  };
-
   var els = {};
   var initialized = false;
   var activeTab = "dashboard";
@@ -42,10 +36,7 @@
     user: null,
     coupon: null
   };
-  var productImage = { file: null, dataUrl: null, removing: false, savedRef: "" };
-  var colorImages = {};
-  var originalColorImages = [];
-  var lastColorList = "";
+  var reportRequest = 0;
 
   function byId(id) {
     return document.getElementById(id);
@@ -68,10 +59,6 @@
   }
 
   function imageUrl(value) {
-    if (Marea.productImages && typeof Marea.productImages.url === "function") {
-      return Marea.productImages.url(value);
-    }
-
     return value || "img/produto.jpg";
   }
 
@@ -187,15 +174,12 @@
     els.productCost = byId("admin-produto-preco-custo");
     els.productStock = byId("admin-produto-estoque");
     els.productImage = byId("admin-produto-imagem");
-    els.productImageInput = byId("admin-produto-arquivo");
     els.productImagePreview = byId("admin-produto-imagem-preview");
     els.productImageStatus = byId("admin-produto-imagem-status");
-    els.productImageRemove = byId("admin-produto-imagem-remover");
     els.productDescription = byId("admin-produto-descricao");
     els.productMeasures = byId("admin-produto-medidas");
     els.variationsList = byId("admin-variacoes-lista");
     els.variationAdd = byId("admin-variacao-add");
-    els.colorImagesList = byId("admin-cores-imagens-lista");
     els.productActive = byId("admin-produto-ativo");
     els.productPublished = byId("admin-produto-publicado");
     els.productCancel = byId("admin-produto-cancelar");
@@ -208,7 +192,8 @@
       precoCusto: errorEntry("admin-produto-preco-custo-erro", "admin-produto-preco-custo"),
       estoque: errorEntry("admin-produto-estoque-erro", "admin-produto-estoque"),
       imagem: errorEntry("admin-produto-imagem-erro", "admin-produto-imagem"),
-      cores: errorEntry("admin-produto-cores-erro", null),
+      descricao: errorEntry("admin-produto-descricao-erro", "admin-produto-descricao"),
+      guiaMedidas: errorEntry("admin-produto-medidas-erro", "admin-produto-medidas"),
       variacoes: errorEntry("admin-produto-variacoes-erro", null)
     };
 
@@ -333,6 +318,41 @@
     });
   }
 
+  function refreshTab(name) {
+    var tasks = [];
+
+    if (name === "relatorios") {
+      renderReport();
+      return;
+    }
+
+    if (name === "dashboard") {
+      tasks = [
+        data.loadCategories(),
+        data.loadProducts(),
+        data.loadOrders(),
+        data.loadUsers(),
+        data.loadCoupons()
+      ];
+    } else if (name === "produtos") {
+      tasks = [data.loadCategories(), data.loadProducts()];
+    } else if (name === "categorias") {
+      tasks = [data.loadCategories(), data.loadProducts()];
+    } else if (name === "pedidos") {
+      tasks = [data.loadOrders()];
+    } else if (name === "usuarios") {
+      tasks = [data.loadUsers()];
+    } else if (name === "cupons") {
+      tasks = [data.loadCoupons()];
+    }
+
+    if (!tasks.length) return;
+
+    Promise.all(tasks).catch(function (erro) {
+      toast(erro.message || "Não foi possível atualizar os dados desta aba.");
+    });
+  }
+
   /* Resumo ----------------------------------------------------------------- */
 
   function renderSummary() {
@@ -453,11 +473,14 @@
   function productRow(product) {
     var status = flagBadge(product.publicado, "Publicado", "Rascunho") + " " +
       flagBadge(product.ativo, "Ativo", "Inativo");
+    var publishButton = product.publicado
+      ? '<button type="button" class="button button--ghost button--small" disabled title="A API não permite despublicar. Desative o produto para retirá-lo da loja.">Publicado</button>'
+      : '<button type="button" class="button button--ghost button--small" data-product-action="toggle-publicado" data-product-id="' + product.id + '">Publicar</button>';
 
     return "<tr>" +
       "<td>" +
         '<div class="admin-product-cell">' +
-          '<span class="admin-thumb"><img src="' + escapeHTML(imageUrl(product.imagemUrl)) + '" alt="" width="36" height="54"></span>' +
+          '<span class="admin-thumb"><img src="' + escapeHTML(imageUrl(product.imagemUrl)) + '" alt="" width="36" height="54" onerror="this.onerror=null;this.src=\'img/produto.jpg\'"></span>' +
           '<span class="admin-product-cell__text">' +
             "<strong>" + escapeHTML(product.nome) + "</strong>" +
             '<span class="admin-table__sub">' + escapeHTML(product.slug) + "</span>" +
@@ -473,9 +496,7 @@
       '<td><div class="admin-table__badges">' + status + "</div></td>" +
       '<td><div class="admin-table__actions">' +
         '<button type="button" class="button button--ghost button--small" data-product-action="edit" data-product-id="' + product.id + '">Editar</button>' +
-        '<button type="button" class="button button--ghost button--small" data-product-action="toggle-publicado" data-product-id="' + product.id + '">' +
-          (product.publicado ? "Despublicar" : "Publicar") +
-        "</button>" +
+        publishButton +
         '<button type="button" class="button button--ghost button--small" data-product-action="toggle-ativo" data-product-id="' + product.id + '">' +
           (product.ativo ? "Desativar" : "Ativar") +
         "</button>" +
@@ -553,8 +574,6 @@
         escapeHTML(item.sku || "") + '"></label>' +
       '<label class="field"><span>Estoque</span><input data-variation-field="estoque" type="number" min="0" step="1" value="' +
         Math.max(0, Math.floor(Number(item.estoque) || 0)) + '"></label>' +
-      '<label class="check variation-row__active"><input type="checkbox" data-variation-field="ativo"' +
-        (item.ativo === false ? "" : " checked") + "><span>Ativo</span></label>" +
       '<button type="button" class="button button--ghost button--small" data-variation-remove>Remover</button>' +
     "</div>";
   }
@@ -572,11 +591,8 @@
   function syncStockField() {
     var hasVariations = Boolean(els.variationsList.querySelector("[data-variation-row]"));
 
-    if (hasVariations) {
-      els.productStock.value = variationStockTotal();
-    }
-
-    els.productStock.disabled = hasVariations;
+    els.productStock.value = hasVariations ? variationStockTotal() : 0;
+    els.productStock.disabled = true;
   }
 
   function renderVariations(variations) {
@@ -602,7 +618,6 @@
           return input ? input.value : "";
         }
 
-        var active = row.querySelector('[data-variation-field="ativo"]');
         var id = row.getAttribute("data-variation-id");
 
         return {
@@ -610,285 +625,35 @@
           cor: value("cor").trim(),
           tamanho: value("tamanho").trim(),
           sku: value("sku").trim(),
-          estoque: Math.max(0, Math.floor(Number(value("estoque")) || 0)),
-          ativo: active ? active.checked : true
+          estoque: Math.max(0, Math.floor(Number(value("estoque")) || 0))
         };
       }
     );
   }
 
-  /* Imagens por cor --------------------------------------------------------- */
-
-  function variationColors() {
-    if (!els.variationsList) return [];
-
-    var colors = [];
-
-    Array.prototype.forEach.call(
-      els.variationsList.querySelectorAll('[data-variation-field="cor"]'),
-      function (input) {
-        var color = String(input.value || "").trim();
-
-        if (color && colors.indexOf(color) < 0) colors.push(color);
-      }
-    );
-
-    return colors;
-  }
-
-  function colorState(color) {
-    if (!colorImages[color]) {
-      colorImages[color] = {
-        file: null,
-        dataUrl: null,
-        removing: false,
-        savedRef: ""
-      };
-    }
-
-    return colorImages[color];
-  }
-
-  function colorPreviewSource(entry) {
-    if (entry.file && entry.dataUrl) return entry.dataUrl;
-    if (entry.removing) return "";
-    return entry.savedRef || "";
-  }
-
-  function colorImageRow(color) {
-    var entry = colorState(color);
-    var source = colorPreviewSource(entry);
-    var status;
-
-    if (entry.file && entry.dataUrl) {
-      status = "Imagem selecionada. Salve o produto para confirmar.";
-    } else if (entry.removing) {
-      status = "A imagem desta cor será removida ao salvar.";
-    } else if (entry.savedRef) {
-      status = "Imagem salva para esta cor.";
-    } else {
-      status = "Sem imagem própria. Usa a imagem geral do produto.";
-    }
-
-    var canRemove = Boolean((entry.file && entry.dataUrl) || entry.savedRef) && !entry.removing;
-
-    return '<div class="color-image" data-color-image-row="' + escapeHTML(color) + '">' +
-      '<div class="color-image__preview">' +
-        '<img src="' + escapeHTML(imageUrl(source)) + '" alt="Prévia da cor ' + escapeHTML(color) + '" width="72" height="108">' +
-      "</div>" +
-      '<div class="color-image__body">' +
-        '<strong class="color-image__name">' + escapeHTML(color) + "</strong>" +
-        '<p class="color-image__status">' + status + "</p>" +
-        '<div class="color-image__actions">' +
-          '<button type="button" class="button button--secondary button--small" data-color-image-pick>Escolher imagem</button>' +
-          '<input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-color-image-input>' +
-          '<button type="button" class="button button--ghost button--small" data-color-image-remove' +
-            (canRemove ? "" : " hidden") + ">Remover imagem</button>" +
-        "</div>" +
-        '<span class="field__error" data-color-image-error></span>' +
-      "</div>" +
-    "</div>";
-  }
-
-  function renderColorImages(force) {
-    if (!els.colorImagesList) return;
-
-    var colors = variationColors();
-    var key = colors.join("|");
-
-    if (!force && key === lastColorList) return;
-    lastColorList = key;
-
-    if (!colors.length) {
-      els.colorImagesList.innerHTML =
-        '<p class="muted admin-color-images__empty">' +
-          "Adicione variações com cor para definir uma imagem específica para cada cor." +
-        "</p>";
-      return;
-    }
-
-    els.colorImagesList.innerHTML = colors.map(colorImageRow).join("");
-  }
-
-  function setColorImageError(color, message) {
-    if (!els.colorImagesList) return;
-
-    var row = Array.prototype.filter.call(
-      els.colorImagesList.querySelectorAll("[data-color-image-row]"),
-      function (entry) {
-        return entry.getAttribute("data-color-image-row") === color;
-      }
-    )[0];
-
-    var error = row && row.querySelector("[data-color-image-error]");
-    if (error) error.textContent = message || "";
-  }
-
-  function onColorImageChange(event) {
-    var input = event.target.closest("[data-color-image-input]");
-    if (!input) return;
-
-    var row = input.closest("[data-color-image-row]");
-    var color = row ? row.getAttribute("data-color-image-row") : "";
-    var file = input.files && input.files[0];
-
-    if (!file || !color) return;
-
-    var problem = validateImageFile(file);
-
-    if (problem) {
-      setColorImageError(color, problem);
-      input.value = "";
-      return;
-    }
-
-    setColorImageError(color, "");
-
-    Marea.productImages.read(file).then(function (dataUrl) {
-      var entry = colorState(color);
-      entry.file = file;
-      entry.dataUrl = dataUrl;
-      entry.removing = false;
-      renderColorImages(true);
-    }).catch(function (erro) {
-      setColorImageError(color, erro.message || "Não foi possível ler a imagem.");
-      input.value = "";
-    });
-  }
-
-  function onColorImageRemove(event) {
-    var button = event.target.closest("[data-color-image-remove]");
-    if (!button) return;
-
-    var row = button.closest("[data-color-image-row]");
-    var color = row ? row.getAttribute("data-color-image-row") : "";
-    if (!color) return;
-
-    var entry = colorState(color);
-    entry.file = null;
-    entry.dataUrl = null;
-    entry.removing = true;
-    setColorImageError(color, "");
-    renderColorImages(true);
-  }
-
-  function resolveColorImages() {
-    var colors = variationColors();
-    var output = {};
-    var created = [];
-
-    return colors.reduce(function (chain, color) {
-      return chain.then(function () {
-        var entry = colorImages[color] || {};
-
-        if (entry.file) {
-          return Marea.productImages.save(entry.file).then(function (ref) {
-            output[color] = ref;
-            created.push(ref);
-          });
-        }
-
-        if (entry.removing) return;
-
-        if (entry.savedRef) output[color] = entry.savedRef;
-      });
-    }, Promise.resolve()).then(function () {
-      return { images: output, created: created };
-    }, function (erro) {
-      created.forEach(function (ref) {
-        Marea.productImages.remove(ref);
-      });
-      throw erro;
-    });
-  }
-
-  function renderProductImage(value, status) {
-    if (!els.productImagePreview) return;
-
-    els.productImagePreview.src = imageUrl(value);
-    els.productImagePreview.hidden = false;
-    els.productImageStatus.textContent = status ||
-      (value ? "Imagem atual do produto." : "Nenhuma imagem selecionada.");
-    els.productImageRemove.hidden = !value && !productImage.file;
-  }
+  /* Imagem do produto ------------------------------------------------------ */
 
   function refreshProductImage() {
-    if (!els.productImagePreview) return;
+    var value = els.productImage ? String(els.productImage.value || "").trim() : "";
 
-    if (productImage.file && productImage.dataUrl) {
-      renderProductImage(
-        productImage.dataUrl,
-        "Imagem selecionada. Clique em Salvar produto para confirmar."
-      );
-      els.productImageRemove.hidden = false;
-      return;
+    if (els.productImagePreview) {
+      els.productImagePreview.onerror = function () {
+        els.productImagePreview.onerror = null;
+        els.productImagePreview.src = "img/produto.jpg";
+      };
+      els.productImagePreview.src = imageUrl(value);
+      els.productImagePreview.hidden = !value;
     }
 
-    if (productImage.removing || !els.productImage.value) {
-      renderProductImage("", "A imagem será removida ao salvar o produto.");
-      els.productImageRemove.hidden = true;
-      return;
+    if (els.productImageStatus) {
+      els.productImageStatus.textContent = value
+        ? "Prévia da imagem informada."
+        : "Informe a URL pública da imagem.";
     }
-
-    renderProductImage(
-      els.productImage.value,
-      Marea.productImages && Marea.productImages.isReference(els.productImage.value)
-        ? "Foto salva neste navegador."
-        : "Imagem atual do produto."
-    );
   }
 
-  function validateImageFile(file) {
-    var allowed = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
-
-    if (allowed.indexOf(String(file.type || "").toLowerCase()) < 0) {
-      return "Escolha um arquivo JPG, PNG, WebP, GIF ou AVIF.";
-    }
-
-    var max = Marea.productImages && Marea.productImages.MAX_FILE_BYTES
-      ? Marea.productImages.MAX_FILE_BYTES
-      : 8 * 1024 * 1024;
-
-    if (file.size > max) {
-      return "A imagem deve ter no máximo 8 MB.";
-    }
-
-    return "";
-  }
-
-  function onProductImageChange() {
-    var file = els.productImageInput.files && els.productImageInput.files[0];
-
-    if (!file) return;
-
-    var problem = validateImageFile(file);
-
-    if (problem) {
-      showError(els.productErrors, "imagem", problem);
-      els.productImageInput.value = "";
-      return;
-    }
-
-    showError(els.productErrors, "imagem", "");
-
-    Marea.productImages.read(file).then(function (dataUrl) {
-      productImage.file = file;
-      productImage.dataUrl = dataUrl;
-      productImage.removing = false;
-      refreshProductImage();
-    }).catch(function (erro) {
-      showError(els.productErrors, "imagem", erro.message || "Não foi possível ler a imagem.");
-      els.productImageInput.value = "";
-    });
-  }
-
-  function onProductImageRemove() {
-    productImage.file = null;
-    productImage.dataUrl = null;
-    productImage.removing = true;
-    els.productImage.value = "";
-    els.productImageInput.value = "";
-    showError(els.productErrors, "imagem", "");
+  function onProductImageInput() {
+    if (els.productErrors) showError(els.productErrors, "imagem", "");
     refreshProductImage();
   }
 
@@ -899,52 +664,25 @@
     els.productForm.reset();
     clearErrors(els.productErrors);
 
-    var initialImage = product ? product.imagemUrl : "img/produto.jpg";
-    productImage = {
-      file: null,
-      dataUrl: null,
-      removing: false,
-      savedRef: initialImage
-    };
-
     els.productId.value = product ? product.id : "";
     els.productTitle.textContent = product ? "Editar produto" : "Novo produto";
     els.productName.value = product ? product.nome : "";
     els.productSlug.value = product ? product.slug : "";
     els.productPrice.value = product ? product.preco : "";
-    els.productCost.value = product ? product.precoCusto : "";
+    els.productCost.value = product && product.precoCusto != null ? product.precoCusto : "";
     els.productStock.value = product ? product.estoque : 0;
-    els.productImage.value = initialImage;
-    els.productImageInput.value = "";
+    els.productImage.value = product ? (product.imagemUrl || "") : "";
     els.productDescription.value = product ? product.descricao : "";
     els.productMeasures.value = product ? product.guiaMedidas : "";
     els.productActive.checked = product ? product.ativo : true;
-    els.productPublished.checked = product ? product.publicado : true;
+    els.productPublished.checked = product ? product.publicado : false;
+    els.productPublished.disabled = Boolean(product && product.publicado);
 
     fillProductCategorySelect(product ? product.categoriaId : null);
 
-    colorImages = {};
-    originalColorImages = [];
-    lastColorList = "";
-
-    var savedColorImages = product && product.imagensPorCor ? product.imagensPorCor : {};
-
-    Object.keys(savedColorImages).forEach(function (color) {
-      var ref = savedColorImages[color];
-      if (!ref) return;
-
-      colorImages[color] = {
-        file: null,
-        dataUrl: null,
-        removing: false,
-        savedRef: ref
-      };
-
-      if (Marea.productImages.isReference(ref)) originalColorImages.push(ref);
-    });
-
-    renderVariations(product ? product.variacoes : []);
-    renderColorImages(true);
+    renderVariations(product ? product.variacoes.filter(function (variation) {
+      return variation.ativo;
+    }) : []);
     refreshProductImage();
 
     els.productEditor.hidden = false;
@@ -958,11 +696,6 @@
     editing.product = null;
     els.productEditor.hidden = true;
     els.productForm.reset();
-    els.productImageInput.value = "";
-    productImage = { file: null, dataUrl: null, removing: false, savedRef: "" };
-    colorImages = {};
-    originalColorImages = [];
-    lastColorList = "";
     clearErrors(els.productErrors);
   }
 
@@ -970,86 +703,99 @@
     event.preventDefault();
     clearErrors(els.productErrors);
 
+    if (!String(els.productName.value || "").trim()) {
+      showError(els.productErrors, "nome", "Informe o nome do produto.");
+      return;
+    }
+
+    if (!String(els.productSlug.value || "").trim()) {
+      showError(els.productErrors, "slug", "Informe o slug do produto.");
+      return;
+    }
+
+    if (!els.productCategory.value) {
+      showError(els.productErrors, "categoria", "Selecione uma categoria.");
+      return;
+    }
+
+    if (!String(els.productPrice.value || "").trim() || Number(els.productPrice.value) <= 0) {
+      showError(els.productErrors, "preco", "Informe um preço maior que zero.");
+      return;
+    }
+
+    var variations = collectVariations();
+
+    for (var index = 0; index < variations.length; index += 1) {
+      var variation = variations[index];
+
+      if (!variation.cor || !variation.tamanho || !variation.sku) {
+        showError(els.productErrors, "variacoes",
+          "Preencha cor, tamanho e SKU de todas as variações.");
+        return;
+      }
+    }
+
+    if (els.productPublished.checked) {
+      if (!String(els.productDescription.value || "").trim()) {
+        showError(els.productErrors, "descricao",
+          "A descrição é obrigatória para publicar o produto.");
+        return;
+      }
+
+      if (!String(els.productImage.value || "").trim()) {
+        showError(els.productErrors, "imagem",
+          "A URL da imagem é obrigatória para publicar o produto.");
+        return;
+      }
+
+      if (!String(els.productMeasures.value || "").trim()) {
+        showError(els.productErrors, "guiaMedidas",
+          "O guia de medidas é obrigatório para publicar o produto.");
+        return;
+      }
+
+      if (!variations.length) {
+        showError(els.productErrors, "variacoes",
+          "Cadastre ao menos uma variação para publicar o produto.");
+        return;
+      }
+    }
+
     var submit = els.productForm.querySelector('button[type="submit"]');
     var originalLabel = submit ? submit.textContent : "";
-    var createdRef = null;
-    var createdColorRefs = [];
 
     if (submit) {
       submit.disabled = true;
       submit.textContent = "Salvando...";
     }
 
-    Promise.resolve().then(function () {
-      if (productImage.file) {
-        return Marea.productImages.save(productImage.file).then(function (ref) {
-          createdRef = ref;
-          return { value: ref, changed: true };
-        });
-      }
-
-      if (productImage.removing) {
-        return { value: "", changed: true };
-      }
-
-      return { value: els.productImage.value, changed: false };
-    }).then(function (image) {
-      return resolveColorImages().then(function (colors) {
-        createdColorRefs = colors.created;
-        return { image: image, colors: colors };
-      });
-    }).then(function (result) {
-      var image = result.image;
-      var colorResult = result.colors;
-
-      try {
-        data.saveProduct({
-          id: els.productId.value ? Number(els.productId.value) : null,
-          nome: els.productName.value,
-          slug: els.productSlug.value,
-          categoriaId: Number(els.productCategory.value),
-          preco: els.productPrice.value,
-          precoCusto: els.productCost.value,
-          estoque: els.productStock.value,
-          imagemUrl: image.value,
-          imagensPorCor: colorResult.images,
-          descricao: els.productDescription.value,
-          guiaMedidas: els.productMeasures.value,
-          ativo: els.productActive.checked,
-          publicado: els.productPublished.checked,
-          variacoes: collectVariations()
-        });
-      } catch (erro) {
-        if (createdRef && Marea.productImages.isReference(createdRef)) {
-          Marea.productImages.remove(createdRef);
-        }
-        createdColorRefs.forEach(function (ref) {
-          Marea.productImages.remove(ref);
-        });
-        throw erro;
-      }
-
-      if (image.changed && productImage.savedRef &&
-          productImage.savedRef !== image.value &&
-          Marea.productImages.isReference(productImage.savedRef)) {
-        Marea.productImages.remove(productImage.savedRef);
-      }
-
-      var usedRefs = Object.keys(colorResult.images).map(function (color) {
-        return colorResult.images[color];
-      });
-
-      originalColorImages.forEach(function (ref) {
-        if (usedRefs.indexOf(ref) < 0) Marea.productImages.remove(ref);
-      });
-
+    data.saveProduct({
+      id: els.productId.value ? Number(els.productId.value) : null,
+      nome: els.productName.value,
+      slug: els.productSlug.value,
+      categoriaId: Number(els.productCategory.value),
+      preco: els.productPrice.value,
+      precoCusto: els.productCost.value,
+      imagemUrl: els.productImage.value,
+      descricao: els.productDescription.value,
+      guiaMedidas: els.productMeasures.value,
+      ativo: els.productActive.checked,
+      publicado: els.productPublished.checked,
+      variacoes: variations
+    }).then(function () {
       var wasEditing = Boolean(editing.product);
       closeProduct();
       renderAll();
       toast(wasEditing ? "Produto atualizado." : "Produto criado.");
     }).catch(function (erro) {
-      showError(els.productErrors, erro.field || "imagem", erro.message || "Não foi possível salvar o produto.");
-    }).then(function () {
+      if (erro.productId) {
+        editing.product = erro.productId;
+        els.productId.value = erro.productId;
+      }
+
+      showError(els.productErrors, erro.field || "imagem",
+        erro.message || "Não foi possível salvar o produto.");
+    }).finally(function () {
       if (submit) {
         submit.disabled = false;
         submit.textContent = originalLabel;
@@ -1059,7 +805,7 @@
 
   function onProductListClick(event) {
     var button = event.target.closest("[data-product-action]");
-    if (!button) return;
+    if (!button || button.disabled) return;
 
     var id = Number(button.getAttribute("data-product-id"));
     var action = button.getAttribute("data-product-action");
@@ -1073,14 +819,20 @@
     }
 
     if (action === "toggle-publicado") {
-      data.setProductFlag(id, "publicado", !product.publicado);
-      toast(product.publicado ? "Produto despublicado." : "Produto publicado.");
+      data.setProductFlag(id, "publicado", true).then(function () {
+        toast("Produto publicado.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível publicar o produto.");
+      });
       return;
     }
 
     if (action === "toggle-ativo") {
-      data.setProductFlag(id, "ativo", !product.ativo);
-      toast(product.ativo ? "Produto desativado." : "Produto ativado.");
+      data.setProductFlag(id, "ativo", !product.ativo).then(function () {
+        toast(product.ativo ? "Produto desativado." : "Produto ativado.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível alterar o produto.");
+      });
       return;
     }
 
@@ -1089,9 +841,12 @@
         return;
       }
 
-      if (editing.product === id) closeProduct();
-      data.deleteProduct(id);
-      toast("Produto excluído.");
+      data.deleteProduct(id).then(function () {
+        if (editing.product === id) closeProduct();
+        toast("Produto excluído.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível excluir o produto.");
+      });
     }
   }
 
@@ -1167,22 +922,29 @@
     event.preventDefault();
     clearErrors(els.categoryErrors);
 
-    try {
-      data.saveCategory({
-        id: els.categoryId.value ? Number(els.categoryId.value) : null,
-        nome: els.categoryName.value,
-        slug: els.categorySlug.value,
-        descricao: els.categoryDescription.value,
-        ativo: els.categoryActive.checked
-      });
+    var submit = els.categoryForm.querySelector('button[type="submit"]');
+    var originalLabel = submit ? submit.textContent : "";
+    if (submit) submit.disabled = true;
 
+    data.saveCategory({
+      id: els.categoryId.value ? Number(els.categoryId.value) : null,
+      nome: els.categoryName.value,
+      slug: els.categorySlug.value,
+      descricao: els.categoryDescription.value,
+      ativo: els.categoryActive.checked
+    }).then(function () {
       var wasEditing = Boolean(editing.category);
       closeCategory();
       renderAll();
       toast(wasEditing ? "Categoria atualizada." : "Categoria criada.");
-    } catch (erro) {
+    }).catch(function (erro) {
       showError(els.categoryErrors, erro.field, erro.message || "Não foi possível salvar a categoria.");
-    }
+    }).finally(function () {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = originalLabel;
+      }
+    });
   }
 
   function onCategoryListClick(event) {
@@ -1207,23 +969,28 @@
         slug: category.slug,
         descricao: category.descricao,
         ativo: !category.ativo
+      }).then(function () {
+        toast(category.ativo ? "Categoria desativada." : "Categoria ativada.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível alterar a categoria.");
       });
-      toast(category.ativo ? "Categoria desativada." : "Categoria ativada.");
       return;
     }
 
     if (action === "delete") {
       if (!window.confirm('Excluir a categoria "' + category.nome + '"?')) return;
 
-      var result = data.deleteCategory(id);
+      data.deleteCategory(id).then(function (result) {
+        if (!result.ok) {
+          toast(result.reason);
+          return;
+        }
 
-      if (!result.ok) {
-        toast(result.reason);
-        return;
-      }
-
-      if (editing.category === id) closeCategory();
-      toast("Categoria excluída.");
+        if (editing.category === id) closeCategory();
+        toast("Categoria excluída.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível excluir a categoria.");
+      });
     }
   }
 
@@ -1332,8 +1099,8 @@
         "<div><h3>Entrega</h3><p>" + escapeHTML(address) +
           (order.endereco.cep ? '<br><span class="muted">CEP ' + escapeHTML(order.endereco.cep) + "</span>" : "") +
           "</p></div>" +
-        "<div><h3>Pagamento</h3><p>" +
-          escapeHTML(PAYMENT_LABELS[order.pagamento] || order.pagamento || "—") +
+        "<div><h3>Cupom</h3><p>" +
+          escapeHTML(order.cupomCodigo || "Nenhum") +
           '<br><span class="muted">Criado em ' + formatDate(order.criadoEm, true) + "</span></p></div>" +
         "<div><h3>Status</h3>" +
           '<select id="admin-pedido-status" class="admin-status-select" aria-label="Status do pedido"' + statusSelectDisabled(order.status) + ">" +
@@ -1381,14 +1148,15 @@
   }
 
   function updateOrderStatus(id, status) {
-    try {
-      data.updateOrderStatus(id, status);
+    data.updateOrderStatus(id, status).then(function () {
       toast("Status do pedido atualizado.");
-    } catch (erro) {
+      renderOrders();
+      renderOrderDetail();
+    }).catch(function (erro) {
       toast(erro.message || "Não foi possível atualizar o status.");
       renderOrders();
       renderOrderDetail();
-    }
+    });
   }
 
   /* Usuários --------------------------------------------------------------- */
@@ -1450,7 +1218,7 @@
     els.userEmail.value = user.email;
     els.userProfile.value = user.tipoPerfil;
     els.userActive.value = user.ativo ? "true" : "false";
-    els.userProfile.disabled = self;
+    els.userProfile.disabled = true;
     els.userActive.disabled = self;
     els.userNotice.hidden = !self;
 
@@ -1465,7 +1233,7 @@
     editing.user = null;
     els.userEditor.hidden = true;
     els.userForm.reset();
-    els.userProfile.disabled = false;
+    els.userProfile.disabled = true;
     els.userActive.disabled = false;
     els.userNotice.hidden = true;
     clearErrors(els.userErrors);
@@ -1476,21 +1244,26 @@
     clearErrors(els.userErrors);
 
     var id = Number(els.userId.value);
+    var submit = els.userForm.querySelector('button[type="submit"]');
+    var originalLabel = submit ? submit.textContent : "";
+    if (submit) submit.disabled = true;
 
-    try {
-      data.updateUser(id, {
-        nome: els.userName.value,
-        email: els.userEmail.value,
-        tipoPerfil: els.userProfile.value,
-        ativo: els.userActive.value === "true"
-      });
-
+    data.updateUser(id, {
+      nome: els.userName.value,
+      email: els.userEmail.value,
+      ativo: els.userActive.value === "true"
+    }).then(function () {
       closeUser();
       renderAll();
       toast("Usuário atualizado.");
-    } catch (erro) {
+    }).catch(function (erro) {
       showError(els.userErrors, erro.field, erro.message || "Não foi possível salvar o usuário.");
-    }
+    }).finally(function () {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = originalLabel;
+      }
+    });
   }
 
   function onUserListClick(event) {
@@ -1516,12 +1289,11 @@
         return;
       }
 
-      try {
-        data.updateUser(user.id, { ativo: !user.ativo });
+      data.updateUser(user.id, { ativo: !user.ativo }).then(function () {
         toast(user.ativo ? "Usuário desativado." : "Usuário ativado.");
-      } catch (erro) {
+      }).catch(function (erro) {
         toast(erro.message || "Não foi possível alterar o usuário.");
-      }
+      });
     }
   }
 
@@ -1714,36 +1486,60 @@
     event.preventDefault();
     clearErrors(els.couponErrors);
 
-    var start = els.couponStart.value
-      ? new Date(els.couponStart.value).toISOString()
-      : null;
-    var end = els.couponEnd.value
-      ? new Date(els.couponEnd.value).toISOString()
-      : "";
-
-    try {
-      data.saveCoupon({
-        id: els.couponId.value ? Number(els.couponId.value) : null,
-        codigo: els.couponCode.value,
-        descricao: els.couponDescription.value,
-        tipoDesconto: els.couponType.value,
-        valor: els.couponValue.value,
-        inicioEm: start,
-        fimEm: end,
-        quantidadeMaxima: els.couponQuantity.value === ""
-          ? null
-          : els.couponQuantity.value
-      });
-    } catch (erro) {
-      showError(els.couponErrors, erro.field || "codigo",
-        erro.message || "Não foi possível salvar o cupom.");
+    if (!String(els.couponCode.value || "").trim()) {
+      showError(els.couponErrors, "codigo", "Informe o código do cupom.");
       return;
     }
 
-    var wasEditing = Boolean(editing.coupon);
-    closeCoupon();
-    renderAll();
-    toast(wasEditing ? "Cupom atualizado." : "Cupom criado.");
+    if (!String(els.couponValue.value || "").trim() || Number(els.couponValue.value) <= 0) {
+      showError(els.couponErrors, "valor", "Informe um valor maior que zero.");
+      return;
+    }
+
+    if (!els.couponEnd.value) {
+      showError(els.couponErrors, "fimEm", "Informe o fim da vigência.");
+      return;
+    }
+
+    var start = els.couponStart.value
+      ? new Date(els.couponStart.value).toISOString()
+      : null;
+    var end = new Date(els.couponEnd.value).toISOString();
+
+    if (start && new Date(start).getTime() >= new Date(end).getTime()) {
+      showError(els.couponErrors, "inicioEm", "O início deve ser anterior ao fim.");
+      return;
+    }
+
+    var submit = els.couponForm.querySelector('button[type="submit"]');
+    var originalLabel = submit ? submit.textContent : "";
+    if (submit) submit.disabled = true;
+
+    data.saveCoupon({
+      id: els.couponId.value ? Number(els.couponId.value) : null,
+      codigo: els.couponCode.value,
+      descricao: els.couponDescription.value,
+      tipoDesconto: els.couponType.value,
+      valor: els.couponValue.value,
+      inicioEm: start,
+      fimEm: end,
+      quantidadeMaxima: els.couponQuantity.value === ""
+        ? null
+        : els.couponQuantity.value
+    }).then(function () {
+      var wasEditing = Boolean(editing.coupon);
+      closeCoupon();
+      renderAll();
+      toast(wasEditing ? "Cupom atualizado." : "Cupom criado.");
+    }).catch(function (erro) {
+      showError(els.couponErrors, erro.field || "codigo",
+        erro.message || "Não foi possível salvar o cupom.");
+    }).finally(function () {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = originalLabel;
+      }
+    });
   }
 
   function onCouponListClick(event) {
@@ -1761,25 +1557,27 @@
       return;
     }
 
-    try {
-      if (action === "toggle") {
-        data.setCouponActive(id, !coupon.ativo);
+    if (action === "toggle") {
+      data.setCouponActive(id, !coupon.ativo).then(function () {
         toast(coupon.ativo ? "Cupom desativado." : "Cupom ativado.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível alterar o cupom.");
+      });
+      return;
+    }
+
+    if (action === "delete") {
+      if (!window.confirm("Excluir definitivamente o cupom " + coupon.codigo + "?")) {
         return;
       }
 
-      if (action === "delete") {
-        if (!window.confirm("Excluir definitivamente o cupom " + coupon.codigo + "?")) {
-          return;
-        }
-
-        data.deleteCoupon(id);
+      data.deleteCoupon(id).then(function () {
         closeCoupon();
         renderAll();
         toast("Cupom excluído.");
-      }
-    } catch (erro) {
-      toast(erro.message || "Não foi possível alterar o cupom.");
+      }).catch(function (erro) {
+        toast(erro.message || "Não foi possível excluir o cupom.");
+      });
     }
   }
 
@@ -1858,17 +1656,17 @@
   }
 
   function renderVendasReport(report) {
-    var statusRows = report.porStatus.map(function (entry) {
+    var statusRows = (report.porStatus || []).map(function (entry) {
       return "<tr><td>" + statusBadge(entry.status) + "</td><td>" +
         entry.pedidos + "</td><td>" + money(entry.receita) + "</td></tr>";
     });
 
-    var dayRows = report.porDia.map(function (entry) {
+    var dayRows = (report.porDia || []).map(function (entry) {
       return "<tr><td>" + escapeHTML(new Date(entry.data + "T00:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC" })) +
         "</td><td>" + entry.pedidos + "</td><td>" + money(entry.receita) + "</td></tr>";
     });
 
-    var productRows = report.produtosMaisVendidos.map(function (entry) {
+    var productRows = (report.produtosMaisVendidos || []).map(function (entry) {
       return "<tr><td><strong>" + escapeHTML(entry.produtoNome) + "</strong>" +
         '<span class="admin-table__sub">' + escapeHTML(entry.sku || "Sem SKU") + "</span></td>" +
         "<td>" + entry.quantidade + "</td><td>" + money(entry.receita) + "</td></tr>";
@@ -1896,12 +1694,12 @@
   }
 
   function renderClientesReport(report) {
-    var dayRows = report.porDia.map(function (entry) {
+    var dayRows = (report.porDia || []).map(function (entry) {
       return "<tr><td>" + escapeHTML(new Date(entry.data + "T00:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC" })) +
         "</td><td>" + entry.cadastros + "</td></tr>";
     });
 
-    var rows = report.clientes.map(function (cliente) {
+    var rows = (report.clientes || []).map(function (cliente) {
       return "<tr><td><strong>" + escapeHTML(cliente.nome) + "</strong></td>" +
         "<td>" + escapeHTML(cliente.email) + "</td>" +
         "<td>" + escapeHTML(cliente.telefone || "—") + "</td>" +
@@ -1933,7 +1731,7 @@
   }
 
   function renderLucrosReport(report) {
-    var productRows = report.porProduto.map(function (entry) {
+    var productRows = (report.porProduto || []).map(function (entry) {
       return "<tr><td><strong>" + escapeHTML(entry.produtoNome) + "</strong>" +
         '<span class="admin-table__sub">' + escapeHTML(entry.sku || "Sem SKU") + "</span></td>" +
         "<td>" + entry.quantidade + "</td>" +
@@ -1942,7 +1740,7 @@
         "<td>" + money(entry.lucro) + "</td></tr>";
     });
 
-    var dayRows = report.porDia.map(function (entry) {
+    var dayRows = (report.porDia || []).map(function (entry) {
       return "<tr><td>" + escapeHTML(new Date(entry.data + "T00:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC" })) +
         "</td><td>" + money(entry.receita) + "</td>" +
         "<td>" + money(entry.custo) + "</td>" +
@@ -1991,32 +1789,43 @@
 
     if (els.reportError) els.reportError.textContent = "";
 
+    var period;
+
     try {
-      var period = reportPeriod();
-
-      if (reportState.tipo === "clientes") {
-        els.reportResult.innerHTML = renderClientesReport(
-          data.getClientesReport(period.inicio, period.fim)
-        );
-        return;
-      }
-
-      if (reportState.tipo === "lucros") {
-        els.reportResult.innerHTML = renderLucrosReport(
-          data.getLucrosReport(period.inicio, period.fim, reportState.status)
-        );
-        return;
-      }
-
-      els.reportResult.innerHTML = renderVendasReport(
-        data.getVendasReport(period.inicio, period.fim, reportState.status)
-      );
+      period = reportPeriod();
     } catch (erro) {
       els.reportResult.innerHTML = "";
       if (els.reportError) {
         els.reportError.textContent = erro.message || "Não foi possível gerar o relatório.";
       }
+      return;
     }
+
+    var requestId = ++reportRequest;
+    els.reportResult.innerHTML = '<p class="muted">Gerando relatório…</p>';
+
+    var request;
+
+    if (reportState.tipo === "clientes") {
+      request = data.getClientesReport(period.inicio, period.fim).then(renderClientesReport);
+    } else if (reportState.tipo === "lucros") {
+      request = data.getLucrosReport(period.inicio, period.fim, reportState.status)
+        .then(renderLucrosReport);
+    } else {
+      request = data.getVendasReport(period.inicio, period.fim, reportState.status)
+        .then(renderVendasReport);
+    }
+
+    request.then(function (html) {
+      if (requestId !== reportRequest) return;
+      els.reportResult.innerHTML = html;
+    }).catch(function (erro) {
+      if (requestId !== reportRequest) return;
+      els.reportResult.innerHTML = "";
+      if (els.reportError) {
+        els.reportError.textContent = erro.message || "Não foi possível gerar o relatório.";
+      }
+    });
   }
 
   /* Eventos ---------------------------------------------------------------- */
@@ -2024,7 +1833,9 @@
   function bind() {
     els.tabs.forEach(function (tab) {
       tab.addEventListener("click", function () {
-        setTab(tab.getAttribute("data-admin-tab"));
+        var name = tab.getAttribute("data-admin-tab");
+        setTab(name);
+        refreshTab(name);
       });
     });
 
@@ -2035,8 +1846,7 @@
     els.productForm.addEventListener("submit", onProductSubmit);
     els.productCancel.addEventListener("click", closeProduct);
     els.productList.addEventListener("click", onProductListClick);
-    els.productImageInput.addEventListener("change", onProductImageChange);
-    els.productImageRemove.addEventListener("click", onProductImageRemove);
+    els.productImage.addEventListener("input", onProductImageInput);
 
     els.dashboardOrdersAll.addEventListener("click", function () {
       setTab("pedidos");
@@ -2072,16 +1882,11 @@
 
       els.variationsList.insertAdjacentHTML("beforeend", variationRow(null));
       syncStockField();
-      renderColorImages();
     });
 
     els.variationsList.addEventListener("input", function (event) {
       if (event.target.closest('[data-variation-field="estoque"]')) {
         syncStockField();
-      }
-
-      if (event.target.closest('[data-variation-field="cor"]')) {
-        renderColorImages();
       }
     });
 
@@ -2098,23 +1903,7 @@
       }
 
       syncStockField();
-      renderColorImages();
     });
-
-    els.colorImagesList.addEventListener("click", function (event) {
-      var pick = event.target.closest("[data-color-image-pick]");
-
-      if (pick) {
-        var pickRow = pick.closest("[data-color-image-row]");
-        var pickInput = pickRow && pickRow.querySelector("[data-color-image-input]");
-        if (pickInput) pickInput.click();
-        return;
-      }
-
-      onColorImageRemove(event);
-    });
-
-    els.colorImagesList.addEventListener("change", onColorImageChange);
 
     els.categoryNew.addEventListener("click", function () {
       openCategory(null);
@@ -2159,14 +1948,22 @@
       event.preventDefault();
       var input = byId("admin-pedido-rastreio");
       var error = byId("admin-pedido-rastreio-erro");
+      var submit = event.target.querySelector('button[type="submit"]');
 
-      try {
-        data.updateOrderTracking(editing.order, input ? input.value : "");
-        if (error) error.textContent = "";
-        toast("Código de rastreio salvo.");
-      } catch (erro) {
-        if (error) error.textContent = erro.message || "Não foi possível salvar o rastreio.";
-      }
+      if (submit) submit.disabled = true;
+
+      data.updateOrderTracking(editing.order, input ? input.value : "")
+        .then(function () {
+          if (error) error.textContent = "";
+          toast("Código de rastreio salvo.");
+          renderOrderDetail();
+        })
+        .catch(function (erro) {
+          if (error) error.textContent = erro.message || "Não foi possível salvar o rastreio.";
+        })
+        .finally(function () {
+          if (submit) submit.disabled = false;
+        });
     });
 
     els.orderContent.addEventListener("click", function (event) {
@@ -2175,14 +1972,15 @@
 
       if (!window.confirm("Excluir definitivamente este pedido cancelado?")) return;
 
-      try {
-        data.deleteOrder(Number(button.getAttribute("data-order-delete")));
-        closeOrder();
-        renderAll();
-        toast("Pedido excluído.");
-      } catch (erro) {
-        toast(erro.message || "Não foi possível excluir o pedido.");
-      }
+      data.deleteOrder(Number(button.getAttribute("data-order-delete")))
+        .then(function () {
+          closeOrder();
+          renderAll();
+          toast("Pedido excluído.");
+        })
+        .catch(function (erro) {
+          toast(erro.message || "Não foi possível excluir o pedido.");
+        });
     });
 
     els.userSearch.addEventListener("input", function () {
@@ -2270,7 +2068,6 @@
     renderOrders();
     renderUsers();
     renderCoupons();
-    renderReport();
     renderOrderDetail();
   }
 
@@ -2291,19 +2088,18 @@
       });
     }
 
-    if (Marea.productImages && typeof Marea.productImages.subscribe === "function") {
-      Marea.productImages.subscribe(function () {
-        if (!initialized) return;
+    renderAll();
 
-        renderProducts();
+    if (data && typeof data.loadAll === "function") {
+      if (els.summary) {
+        els.summary.innerHTML = '<span class="admin-stat"><strong>…</strong>' +
+          "<span>carregando</span><small>dados da API</small></span>";
+      }
 
-        if (!els.productEditor.hidden && !productImage.file) {
-          refreshProductImage();
-        }
+      data.loadAll().catch(function (erro) {
+        toast(erro.message || "Não foi possível carregar os dados administrativos.");
       });
     }
-
-    renderAll();
   }
 
   window.addEventListener("marea:session", function () {

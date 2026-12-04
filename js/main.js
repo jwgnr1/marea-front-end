@@ -35,6 +35,11 @@
     const contaEmail = document.querySelector("#conta-email");
     const contaPerfil = document.querySelector("#conta-perfil");
     const adminNome = document.querySelector("#admin-nome");
+    const whatsapp = document.querySelector("#header-whatsapp");
+
+    if (whatsapp && Marea.config && Marea.config.whatsappPhone) {
+      whatsapp.href = "https://wa.me/" + Marea.config.whatsappPhone;
+    }
 
     // O link "Login" original continua no header para visitantes. O menu de
     // conta é um acréscimo exibido somente quando há sessão ativa.
@@ -45,7 +50,7 @@
     if (email) email.textContent = user ? user.email : "";
     if (adminLink) adminLink.hidden = !session.isAdmin();
 
-    if (contaNome) contaNome.textContent = user ? `Olá, ${user.nome}.` : "Olá!";
+    if (contaNome) contaNome.textContent = user ? `Olá, ${session.displayName()}!` : "Olá!";
     if (contaEmail) contaEmail.textContent = user ? user.email : "—";
     if (contaPerfil) {
       contaPerfil.textContent = user
@@ -125,4 +130,14 @@
   ui.renderCart();
 
   router.init();
+
+  // Revalida o token salvo em segundo plano. Se ele tiver expirado, o
+  // listener de sessão cuida do redirecionamento.
+  if (session && typeof session.bootstrap === "function") {
+    session.bootstrap().then(function (user) {
+      if (user) updateHeader();
+    }).catch(function () {
+      /* A sessão local já foi limpa pelo próprio session.bootstrap. */
+    });
+  }
 })(window.Marea);

@@ -1,20 +1,22 @@
 (function (Marea) {
   "use strict";
 
-  const { store, ui } = Marea;
+  var store = Marea.store;
+  var ui = Marea.ui;
+  var catalogData = Marea.catalogData;
 
-  const state = {
+  var state = {
     query: "",
     categoryId: "",
     sort: "nome-asc",
     favoritesOnly: false,
-    productId: null,
+    slug: "",
     color: "",
     size: ""
   };
 
-  const els = {};
-  let initialized = false;
+  var els = {};
+  var initialized = false;
 
   function byId(id) {
     return document.getElementById(id);
@@ -29,31 +31,15 @@
   }
 
   function publicProducts() {
-    if (Marea.adminData && typeof Marea.adminData.getPublicProducts === "function") {
-      return Marea.adminData.getPublicProducts();
-    }
-
-    return [];
+    return catalogData ? catalogData.getProducts() : [];
   }
 
   function activeCategories() {
-    if (Marea.adminData && typeof Marea.adminData.getActiveCategories === "function") {
-      return Marea.adminData.getActiveCategories();
-    }
-
-    return (Marea.CATEGORIES || []).filter(function (category) {
-      return category.ativo;
-    });
+    return catalogData ? catalogData.getCategories() : [];
   }
 
   function productById(id) {
-    return publicProducts().filter(function (product) {
-      return Number(product.id) === Number(id);
-    })[0] || null;
-  }
-
-  function productCategory(product) {
-    return product.categoriaNome || "";
+    return catalogData ? catalogData.getProduct(id) : null;
   }
 
   function activeVariations(product) {
@@ -63,7 +49,7 @@
   }
 
   function firstAvailable(product) {
-    const available = activeVariations(product).filter(function (variation) {
+    var available = activeVariations(product).filter(function (variation) {
       return Number(variation.estoque) > 0;
     });
 
@@ -88,10 +74,10 @@
       return false;
     }
 
-    const query = normalize(state.query);
+    var query = normalize(state.query);
     if (!query) return true;
 
-    const haystack = normalize([
+    var haystack = normalize([
       product.nome,
       product.slug,
       product.categoriaNome,
@@ -105,7 +91,7 @@
   }
 
   function sortProducts(list) {
-    const sorted = list.slice();
+    var sorted = list.slice();
 
     sorted.sort(function (a, b) {
       if (state.sort === "preco-asc") {
@@ -117,8 +103,8 @@
       }
 
       if (state.sort === "recentes") {
-        const timeA = new Date(a.criadoEm || 0).getTime() || 0;
-        const timeB = new Date(b.criadoEm || 0).getTime() || 0;
+        var timeA = new Date(a.criadoEm || 0).getTime() || 0;
+        var timeB = new Date(b.criadoEm || 0).getTime() || 0;
         return timeB - timeA || b.id - a.id;
       }
 
@@ -130,15 +116,15 @@
   }
 
   function visibleProducts(all) {
-    const source = Array.isArray(all) ? all : publicProducts();
+    var source = Array.isArray(all) ? all : publicProducts();
     return sortProducts(source.filter(matches));
   }
 
   function fillCategorySelect() {
     if (!els.category) return;
 
-    const categories = activeCategories();
-    const current = state.categoryId;
+    var categories = activeCategories();
+    var current = state.categoryId;
 
     els.category.innerHTML = '<option value="">Todas as categorias</option>' +
       categories.map(function (category) {
@@ -146,7 +132,7 @@
           ui.escapeHTML(category.nome) + "</option>";
       }).join("");
 
-    const exists = categories.some(function (category) {
+    var exists = categories.some(function (category) {
       return Number(category.id) === Number(current);
     });
 
@@ -160,7 +146,7 @@
 
       if (!state.categoryId) return;
 
-      const category = activeCategories().filter(function (entry) {
+      var category = activeCategories().filter(function (entry) {
         return normalize(entry.nome) === normalize(link.textContent);
       })[0];
 
@@ -175,15 +161,19 @@
 
     fillCategorySelect();
 
-    const all = publicProducts();
-    const list = visibleProducts(all);
+    var all = publicProducts();
+    var list = visibleProducts(all);
 
     ui.renderCatalog(list);
 
     if (els.count) {
-      els.count.textContent = list.length === all.length
-        ? `${all.length} ${all.length === 1 ? "produto" : "produtos"}`
-        : `${list.length} de ${all.length} produtos`;
+      if (!catalogData.isLoaded()) {
+        els.count.textContent = "Carregando…";
+      } else {
+        els.count.textContent = list.length === all.length
+          ? all.length + " " + (all.length === 1 ? "produto" : "produtos")
+          : list.length + " de " + all.length + " produtos";
+      }
     }
 
     updateNav();
@@ -212,25 +202,25 @@
   function syncSelection(product) {
     if (!product) return null;
 
-    const variations = activeVariations(product);
-    const colors = variations.map(function (variation) {
+    var variations = activeVariations(product);
+    var colors = variations.map(function (variation) {
       return variation.cor || "";
     }).filter(function (color, index, list) {
       return list.indexOf(color) === index;
     });
 
     if (colors.indexOf(state.color) < 0) {
-      const stocked = colors.filter(function (color) {
+      var stockedColor = colors.filter(function (color) {
         return variations.some(function (variation) {
           return String(variation.cor || "") === String(color) &&
             Number(variation.estoque) > 0;
         });
       })[0];
 
-      state.color = stocked || colors[0] || "";
+      state.color = stockedColor || colors[0] || "";
     }
 
-    const sizes = variations
+    var sizes = variations
       .filter(function (variation) {
         return String(variation.cor || "") === String(state.color);
       })
@@ -242,12 +232,12 @@
       });
 
     if (sizes.indexOf(state.size) < 0) {
-      const stocked = sizes.filter(function (size) {
-        const variation = variationFor(product, state.color, size);
+      var stockedSize = sizes.filter(function (size) {
+        var variation = variationFor(product, state.color, size);
         return variation && Number(variation.estoque) > 0;
       })[0];
 
-      state.size = stocked || sizes[0] || "";
+      state.size = stockedSize || sizes[0] || "";
     }
 
     store.setSelectedSize(state.size);
@@ -255,22 +245,27 @@
   }
 
   function selectedProduct() {
-    const products = publicProducts();
+    if (!catalogData || !catalogData.isLoaded()) return null;
 
-    return products.filter(function (product) {
-      return Number(product.id) === Number(state.productId);
-    })[0] || products[0] || null;
+    if (state.slug) {
+      return catalogData.getProductBySlug(state.slug) ||
+        (/^\d+$/.test(state.slug) ? productById(Number(state.slug)) : null);
+    }
+
+    return publicProducts()[0] || null;
   }
 
   function renderProduct() {
-    const product = selectedProduct();
+    if (!initialized) return;
+
+    var product = selectedProduct();
 
     if (!product) {
       ui.renderProduct(null, { color: "", size: "" });
       return;
     }
 
-    const variation = syncSelection(product);
+    var variation = syncSelection(product);
     ui.renderProduct(product, {
       color: state.color,
       size: state.size,
@@ -278,24 +273,36 @@
     });
   }
 
-  function openProduct(id) {
-    const product = productById(id);
+  function openProduct(ref, navigate) {
+    var value = ref == null ? "" : String(ref);
+    var product = /^\d+$/.test(value)
+      ? productById(Number(value))
+      : (catalogData ? catalogData.getProductBySlug(value) : null);
 
-    state.productId = product ? Number(product.id) : null;
+    state.slug = product ? String(product.slug || product.id) : value;
     state.color = "";
     state.size = "";
 
     if (product) {
-      const variation = firstAvailable(product);
+      var variation = firstAvailable(product);
       store.setSelectedSize(variation ? variation.tamanho : "");
     }
 
-    if (Marea.router) {
-      Marea.router.navigate("produto");
-    } else {
-      window.location.hash = "#produto";
+    if (navigate !== false) {
+      if (Marea.router) {
+        Marea.router.navigate("produto/" + encodeURIComponent(state.slug));
+      } else {
+        window.location.hash = "#produto/" + encodeURIComponent(state.slug);
+      }
     }
 
+    renderProduct();
+  }
+
+  function openFromRoute(param) {
+    state.slug = param ? decodeURIComponent(param) : "";
+    state.color = "";
+    state.size = "";
     renderProduct();
   }
 
@@ -305,30 +312,30 @@
     els.grid.addEventListener("click", function (event) {
       if (!(event.target instanceof Element)) return;
 
-      const favorite = event.target.closest("[data-favorite]");
+      var favorite = event.target.closest("[data-favorite]");
       if (favorite) {
         store.toggleFavorite(favorite.getAttribute("data-favorite"));
         return;
       }
 
-      const add = event.target.closest("[data-add-to-cart]");
+      var add = event.target.closest("[data-add-to-cart]");
       if (add) {
         if (add.disabled) return;
 
-        const product = productById(add.getAttribute("data-add-to-cart"));
-        const variation = firstAvailable(product);
+        var product = productById(add.getAttribute("data-add-to-cart"));
+        var variation = firstAvailable(product);
 
         if (!variation) {
           ui.showToast("Produto esgotado");
           return;
         }
 
-        const added = store.addToCart({ variacaoId: variation.id });
+        var added = store.addToCart({ variacaoId: variation.id });
         ui.showToast(added ? "Adicionado ao carrinho" : "Estoque máximo disponível");
         return;
       }
 
-      const link = event.target.closest("[data-product-link]");
+      var link = event.target.closest("[data-product-link]");
       if (link) {
         event.preventDefault();
         openProduct(link.getAttribute("data-product-link"));
@@ -359,15 +366,15 @@
 
     if (els.add) {
       els.add.addEventListener("click", function () {
-        const product = selectedProduct();
-        const variation = product ? variationFor(product, state.color, state.size) : null;
+        var product = selectedProduct();
+        var variation = product ? variationFor(product, state.color, state.size) : null;
 
         if (!variation) {
           ui.showToast("Produto esgotado");
           return;
         }
 
-        const added = store.addToCart({ variacaoId: variation.id });
+        var added = store.addToCart({ variacaoId: variation.id });
         ui.showToast(added ? "Adicionado ao carrinho" : "Estoque máximo disponível");
       });
     }
@@ -395,7 +402,7 @@
 
     document.querySelectorAll(".categories a").forEach(function (link) {
       link.addEventListener("click", function () {
-        const category = activeCategories().filter(function (entry) {
+        var category = activeCategories().filter(function (entry) {
           return normalize(entry.nome) === normalize(link.textContent);
         })[0];
 
@@ -428,10 +435,8 @@
       if (type === "favorites") render();
     });
 
-    if (Marea.adminData && typeof Marea.adminData.subscribe === "function") {
-      Marea.adminData.subscribe(function (type) {
-        if (type !== "products" && type !== "categories" && type !== "storage") return;
-
+    if (catalogData && typeof catalogData.subscribe === "function") {
+      catalogData.subscribe(function () {
         render();
 
         if (Marea.router && Marea.router.currentRoute() === "produto") {
@@ -440,13 +445,10 @@
       });
     }
 
-    if (Marea.productImages && typeof Marea.productImages.subscribe === "function") {
-      Marea.productImages.subscribe(function () {
+    if (catalogData) {
+      catalogData.load().catch(function (erro) {
+        if (erro && erro.message) ui.showToast(erro.message);
         render();
-
-        if (Marea.router && Marea.router.currentRoute() === "produto") {
-          renderProduct();
-        }
       });
     }
 
@@ -454,14 +456,15 @@
   }
 
   Marea.catalog = {
-    init,
-    render,
-    renderProduct,
-    openProduct,
-    setQuery,
-    setCategory,
-    setSort,
-    setFavoritesOnly,
+    init: init,
+    render: render,
+    renderProduct: renderProduct,
+    openProduct: openProduct,
+    openFromRoute: openFromRoute,
+    setQuery: setQuery,
+    setCategory: setCategory,
+    setSort: setSort,
+    setFavoritesOnly: setFavoritesOnly,
     getVisibleProducts: visibleProducts
   };
 })(window.Marea);

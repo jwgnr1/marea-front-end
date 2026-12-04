@@ -2,40 +2,11 @@
   "use strict";
 
   var storage = Marea.storage;
-  var USERS_KEY = "marea.users";
+  var api = Marea.api;
   var SESSION_KEY = "marea.session";
 
-  /*
-   * Contas estritamente de demonstração, enquanto a integração com a API não
-   * é realizada. As senhas não são gravadas em texto puro no localStorage.
-   */
-  var DEMO_ACCOUNTS = [
-    {
-      nome: "Administradora Maréa",
-      email: "admin@marea.com",
-      senha: "Admin@123",
-      tipoPerfil: "ADMIN"
-    },
-    {
-      nome: "Cliente Maréa",
-      email: "cliente@marea.com",
-      senha: "Cliente@123",
-      tipoPerfil: "CLIENTE"
-    }
-  ];
-
   var current = null;
-
-  function hashPassword(senha) {
-    var text = "marea-local::" + String(senha || "");
-    var hash = 5381;
-
-    for (var i = 0; i < text.length; i += 1) {
-      hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
-    }
-
-    return "local-" + hash.toString(16) + "-" + text.length;
-  }
+  var expiraEm = null;
 
   function sessionError(message, field) {
     var erro = new Error(message);
@@ -45,6 +16,7 @@
 
   function sanitize(user) {
     if (!user) return null;
+
     return {
       id: user.id,
       nome: user.nome,
@@ -53,285 +25,255 @@
       cpf: user.cpf || "",
       tipoPerfil: user.tipoPerfil,
       ativo: user.ativo,
-      criadoEm: user.criadoEm
+      criadoEm: user.criadoEm,
+      atualizadoEm: user.atualizadoEm
     };
-  }
-
-  function readUsers() {
-    var users = storage.getJSON(USERS_KEY, null);
-    if (!Array.isArray(users)) users = [];
-
-    var changed = false;
-
-    DEMO_ACCOUNTS.forEach(function (demo) {
-      var email = demo.email.toLowerCase();
-      var exists = users.some(function (user) {
-        return String(user.email || "").toLowerCase() === email;
-      });
-
-      if (!exists) {
-        users.push({
-          id: nextId(users),
-          nome: demo.nome,
-          email: email,
-          senhaHash: hashPassword(demo.senha),
-          tipoPerfil: demo.tipoPerfil,
-          ativo: true,
-          criadoEm: new Date().toISOString()
-        });
-        changed = true;
-      }
-    });
-
-    if (changed) storage.setJSON(USERS_KEY, users);
-    return users;
-  }
-
-  function nextId(users) {
-    return users.reduce(function (max, user) {
-      return Math.max(max, Number(user.id) || 0);
-    }, 0) + 1;
-  }
-
-  function saveUsers(users) {
-    storage.setJSON(USERS_KEY, users);
-  }
-
-  function readSession() {
-    var saved = storage.getJSON(SESSION_KEY, null);
-    if (!saved || !saved.user) return null;
-
-    var users = readUsers();
-    var user = users.find(function (item) {
-      return Number(item.id) === Number(saved.user.id);
-    });
-
-    if (!user || !user.ativo) {
-      storage.remove(SESSION_KEY);
-      return null;
-    }
-
-    return sanitize(user);
   }
 
   function emit(type) {
     try {
-      var event = new window.CustomEvent("marea:session", {
+      window.dispatchEvent(new window.CustomEvent("marea:session", {
         detail: { type: type, user: current }
-      });
-      window.dispatchEvent(event);
+      }));
     } catch (erro) {
       /* Ambientes sem CustomEvent não impedem a sessão de funcionar. */
     }
   }
 
   function persist() {
-    if (current) {
-      storage.setJSON(SESSION_KEY, {
-        user: sanitize(current),
-        atualizadoEm: new Date().toISOString()
-      });
-    } else {
+    if (!current || !api.getToken()) {
       storage.remove(SESSION_KEY);
+      return;
     }
+
+    storage.setJSON(SESSION_KEY, {
+      token: api.getToken(),
+      expiraEm: expiraEm,
+      user: sanitize(current),
+      atualizadoEm: new Date().toISOString()
+    });
   }
 
-  function start(user) {
-    current = sanitize(user);
+  function clear() {
+    current = null;
+    expiraEm = null;
+    api.setToken("");
+    storage.remove(SESSION_KEY);
+  }
+
+  function expired(value) {
+    if (!value) return false;
+
+    var time = new Date(value).getTime();
+    return isFinite(time) && time <= Date.now() + 5000;
+  }
+
+  function readStored() {
+    var saved = storage.getJSON(SESSION_KEY, null);
+
+    if (!saved || !saved.token || !saved.user) return null;
+
+    if (expired(saved.expiraEm)) {
+      storage.remove(SESSION_KEY);
+      return null;
+    }
+
+    api.setToken(saved.token);
+    current = sanitize(saved.user);
+    expiraEm = saved.expiraEm || null;
+
+    return current;
+  }
+
+  function start(response) {
+    if (!response || !response.token) {
+      throw sessionError("A API não retornou um token de acesso.", "password");
+    }
+
+    api.setToken(response.token);
+    current = sanitize(response.usuario);
+    expiraEm = response.expiraEm || null;
     persist();
     emit("login");
     return current;
   }
 
   function login(email, senha) {
-    return new Promise(function (resolve, reject) {
-      var normalized = String(email || "").trim().toLowerCase();
+    var normalized = String(email || "").trim().toLowerCase();
 
-      if (!normalized) {
-        reject(sessionError("Informe seu e-mail.", "email"));
-        return;
-      }
-      if (!senha) {
-        reject(sessionError("Informe sua senha.", "password"));
-        return;
-      }
+    if (!normalized) {
+      return Promise.reject(sessionError("Informe seu e-mail.", "email"));
+    }
 
-      var users = readUsers();
-      var user = users.find(function (item) {
-        return String(item.email || "").toLowerCase() === normalized;
-      });
+    if (!senha) {
+      return Promise.reject(sessionError("Informe sua senha.", "password"));
+    }
 
-      if (!user || user.senhaHash !== hashPassword(senha)) {
-        reject(sessionError("E-mail ou senha inválidos.", "password"));
-        return;
+    return api.post("/auth/login", {
+      email: normalized,
+      senha: senha
+    }, { auth: false }).then(start).catch(function (erro) {
+      if (erro && erro.status === 401) {
+        throw sessionError("E-mail ou senha inválidos.", "password");
       }
 
-      if (!user.ativo) {
-        reject(sessionError("Esta conta está desativada.", "email"));
-        return;
+      if (erro && erro.status === 429) {
+        throw sessionError(
+          "Muitas tentativas de login. Aguarde um pouco e tente novamente.",
+          "password"
+        );
       }
 
-      resolve(start(user));
+      if (erro && erro.status === 403) {
+        throw sessionError("Esta conta está desativada.", "email");
+      }
+
+      throw erro;
     });
   }
 
   function register(payload) {
-    return new Promise(function (resolve, reject) {
-      var nome = String(payload && payload.nome || "").trim();
-      var email = String(payload && payload.email || "").trim().toLowerCase();
-      var senha = String(payload && payload.senha || "");
+    var nome = String(payload && payload.nome || "").trim();
+    var email = String(payload && payload.email || "").trim().toLowerCase();
+    var senha = String(payload && payload.senha || "");
 
-      if (nome.length < 3) {
-        reject(sessionError("O nome deve ter pelo menos 3 caracteres.", "name"));
-        return;
+    if (nome.length < 3) {
+      return Promise.reject(sessionError("O nome deve ter pelo menos 3 caracteres.", "name"));
+    }
+
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return Promise.reject(sessionError("Informe um e-mail válido.", "email"));
+    }
+
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,64}$/.test(senha)) {
+      return Promise.reject(sessionError(
+        "A senha deve ter entre 8 e 64 caracteres, com ao menos uma letra e um número.",
+        "password"
+      ));
+    }
+
+    return api.post("/usuarios/clientes", {
+      nome: nome,
+      email: email,
+      senha: senha
+    }, { auth: false }).then(function () {
+      return login(email, senha);
+    }).catch(function (erro) {
+      if (erro && erro.status === 409 && !erro.field) {
+        erro.field = "email";
       }
-      if (!/^\S+@\S+\.\S+$/.test(email)) {
-        reject(sessionError("Informe um e-mail válido.", "email"));
-        return;
+      throw erro;
+    });
+  }
+
+  function refresh() {
+    if (!api.getToken()) return Promise.resolve(null);
+
+    return api.get("/auth/me").then(function (user) {
+      current = sanitize(user);
+      persist();
+      emit("refresh");
+      return current;
+    });
+  }
+
+  function bootstrap() {
+    current = readStored();
+
+    if (!current) return Promise.resolve(null);
+
+    return refresh().catch(function (erro) {
+      if (erro && (erro.status === 401 || erro.status === 403)) {
+        clear();
+        emit("expired");
       }
-      if (senha.length < 8 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
-        reject(sessionError(
-          "A senha deve ter no mínimo 8 caracteres, com ao menos uma letra e um número.",
-          "password"
-        ));
-        return;
+
+      return current;
+    });
+  }
+
+  function logout() {
+    clear();
+    emit("logout");
+  }
+
+  function changePassword(id, senhaAtual, novaSenha, confirmarSenha) {
+    var atual = String(senhaAtual || "");
+    var nova = String(novaSenha || "");
+    var confirmar = String(confirmarSenha || "");
+
+    if (!atual) {
+      return Promise.reject(sessionError("A senha atual é obrigatória.", "senhaAtual"));
+    }
+
+    if (nova !== confirmar) {
+      return Promise.reject(sessionError(
+        "A confirmação da nova senha não corresponde.",
+        "confirmarSenha"
+      ));
+    }
+
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,64}$/.test(nova)) {
+      return Promise.reject(sessionError(
+        "A senha deve ter entre 8 e 64 caracteres e conter ao menos uma letra e um número.",
+        "novaSenha"
+      ));
+    }
+
+    var email = current ? current.email : "";
+
+    return api.patch("/usuarios/" + id + "/senha", {
+      senhaAtual: atual,
+      novaSenha: nova,
+      confirmarSenha: confirmar
+    }).then(function () {
+      // A troca de senha invalida o token atual; autentica de novo.
+      return login(email, nova);
+    });
+  }
+
+  function updateUser(id, changes) {
+    var user = current && Number(current.id) === Number(id) ? current : null;
+    var nome = changes && changes.nome !== undefined ? changes.nome : user && user.nome;
+    var email = changes && changes.email !== undefined ? changes.email : user && user.email;
+    var telefone = changes && changes.telefone !== undefined
+      ? changes.telefone
+      : user && user.telefone;
+
+    return api.put("/usuarios/" + id, {
+      nome: nome,
+      email: email,
+      telefone: telefone || ""
+    }).then(function (updated) {
+      if (changes && Object.prototype.hasOwnProperty.call(changes, "ativo")) {
+        var path = changes.ativo ? "/ativar" : "/desativar";
+        return api.patch("/usuarios/" + id + path).then(function () {
+          return updated;
+        });
       }
 
-      var users = readUsers();
-      var exists = users.some(function (user) {
-        return String(user.email || "").toLowerCase() === email;
-      });
-
-      if (exists) {
-        reject(sessionError("Este e-mail já está cadastrado.", "email"));
-        return;
+      return updated;
+    }).then(function (updated) {
+      if (current && Number(current.id) === Number(id)) {
+        current = sanitize(Object.assign({}, current, updated || {}));
+        persist();
+        emit("refresh");
       }
 
-      var user = {
-        id: nextId(users),
-        nome: nome,
-        email: email,
-        senhaHash: hashPassword(senha),
-        tipoPerfil: "CLIENTE",
-        ativo: true,
-        criadoEm: new Date().toISOString()
-      };
-
-      users.push(user);
-      saveUsers(users);
-      resolve(start(user));
+      return updated;
     });
   }
 
   function createAdmin(payload) {
-    return new Promise(function (resolve, reject) {
-      var nome = String(payload && payload.nome || "").trim();
-      var email = String(payload && payload.email || "").trim().toLowerCase();
-      var senha = String(payload && payload.senha || "");
-
-      if (nome.length < 3) {
-        reject(sessionError("O nome deve ter pelo menos 3 caracteres.", "nome"));
-        return;
-      }
-      if (!/^\S+@\S+\.\S+$/.test(email)) {
-        reject(sessionError("Informe um e-mail válido.", "email"));
-        return;
-      }
-      if (senha.length < 8 || senha.length > 64 ||
-          !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
-        reject(sessionError(
-          "A senha deve ter entre 8 e 64 caracteres, com ao menos uma letra e um número.",
-          "senha"
-        ));
-        return;
-      }
-
-      var users = readUsers();
-      var exists = users.some(function (user) {
-        return String(user.email || "").toLowerCase() === email;
-      });
-
-      if (exists) {
-        reject(sessionError("Este e-mail já está cadastrado.", "email"));
-        return;
-      }
-
-      var user = {
-        id: nextId(users),
-        nome: nome,
-        email: email,
-        senhaHash: hashPassword(senha),
-        tipoPerfil: "ADMIN",
-        ativo: true,
-        criadoEm: new Date().toISOString()
-      };
-
-      users.push(user);
-      saveUsers(users);
-      resolve(sanitize(user));
+    return api.post("/usuarios/admins", {
+      nome: String(payload && payload.nome || "").trim(),
+      email: String(payload && payload.email || "").trim().toLowerCase(),
+      senha: String(payload && payload.senha || "")
     });
-  }
-
-  function changePassword(id, senhaAtual, novaSenha, confirmarSenha) {
-    var users = readUsers();
-    var index = users.findIndex(function (item) {
-      return Number(item.id) === Number(id);
-    });
-
-    if (index < 0) {
-      throw sessionError("Usuário não encontrado.", "usuario");
-    }
-
-    if (!String(senhaAtual || "")) {
-      throw sessionError("A senha atual é obrigatória.", "senhaAtual");
-    }
-
-    if (String(novaSenha || "") !== String(confirmarSenha || "")) {
-      throw sessionError("A confirmação da nova senha não corresponde.", "confirmarSenha");
-    }
-
-    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,64}$/.test(String(novaSenha || ""))) {
-      throw sessionError(
-        "A senha deve ter entre 8 e 64 caracteres e conter ao menos uma letra e um número.",
-        "novaSenha"
-      );
-    }
-
-    if (users[index].senhaHash !== hashPassword(senhaAtual)) {
-      throw sessionError("A senha atual está incorreta.", "senhaAtual");
-    }
-
-    if (hashPassword(novaSenha) === users[index].senhaHash) {
-      throw sessionError("A nova senha não pode ser igual à senha atual.", "novaSenha");
-    }
-
-    users[index].senhaHash = hashPassword(novaSenha);
-    users[index].atualizadoEm = new Date().toISOString();
-    saveUsers(users);
-
-    if (current && Number(current.id) === Number(id)) {
-      current = sanitize(users[index]);
-      persist();
-      emit("refresh");
-    }
-
-    return true;
-  }
-
-  function logout() {
-    current = null;
-    persist();
-    emit("logout");
-  }
-
-  function refresh() {
-    current = readSession();
-    if (current) emit("refresh");
-    return current;
   }
 
   function isAuthenticated() {
-    return Boolean(current);
+    return Boolean(current && api.getToken());
   }
 
   function isAdmin() {
@@ -351,80 +293,27 @@
     return String(current.nome || "").split(/\s+/)[0] || "Cliente";
   }
 
-  function listUsers() {
-    return readUsers().map(sanitize);
-  }
+  api.onUnauthorized(function () {
+    if (!current) return;
+    clear();
+    emit("expired");
+  });
 
-  function findUser(id) {
-    var user = readUsers().find(function (item) {
-      return Number(item.id) === Number(id);
-    });
-    return sanitize(user);
-  }
-
-  function updateUser(id, changes) {
-    var users = readUsers();
-    var index = users.findIndex(function (item) {
-      return Number(item.id) === Number(id);
-    });
-
-    if (index < 0) return null;
-
-    var allowed = ["nome", "email", "telefone", "cpf", "ativo", "tipoPerfil"];
-    allowed.forEach(function (key) {
-      if (changes && Object.prototype.hasOwnProperty.call(changes, key)) {
-        if (key === "tipoPerfil") {
-          if (changes[key] === "ADMIN" || changes[key] === "CLIENTE") {
-            users[index][key] = changes[key];
-          }
-          return;
-        }
-
-        if (key === "ativo") {
-          users[index][key] = Boolean(changes[key]);
-          return;
-        }
-
-        users[index][key] = changes[key];
-      }
-    });
-
-    users[index].atualizadoEm = new Date().toISOString();
-    saveUsers(users);
-
-    if (current && Number(current.id) === Number(id)) {
-      current = sanitize(users[index]);
-      persist();
-      emit("refresh");
-    }
-
-    return sanitize(users[index]);
-  }
-
-  current = readSession();
+  current = readStored();
 
   Marea.session = {
+    bootstrap: bootstrap,
     login: login,
     register: register,
-    createAdmin: createAdmin,
-    logout: logout,
     refresh: refresh,
+    logout: logout,
     getUser: getUser,
     getUserId: getUserId,
     displayName: displayName,
     isAuthenticated: isAuthenticated,
     isAdmin: isAdmin,
-    listUsers: listUsers,
-    findUser: findUser,
-    updateUser: updateUser,
     changePassword: changePassword,
-    demoAccounts: DEMO_ACCOUNTS.map(function (account) {
-      return {
-        nome: account.nome,
-        email: account.email,
-        senha: account.senha,
-        tipoPerfil: account.tipoPerfil
-      };
-    })
+    updateUser: updateUser,
+    createAdmin: createAdmin
   };
 })(window.Marea);

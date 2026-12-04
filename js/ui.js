@@ -1,291 +1,267 @@
 (function (Marea) {
   "use strict";
 
-  const { PRODUCT, CATALOG } = Marea;
-  const { store } = Marea;
+  var store = Marea.store;
 
-  const select = (selector, scope = document) => scope.querySelector(selector);
-
-  const escapeHTML = (value) =>
-    String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[char]);
-
-  const formatBRL = (value) => {
-    const number = Number(value);
-    const safe = Number.isFinite(number) ? number : 0;
-    return `R$ ${safe.toFixed(2).replace(".", ",")}`;
+  var select = function (selector, scope) {
+    return (scope || document).querySelector(selector);
   };
 
-  const icon = (name) =>
-    `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
+  var escapeHTML = function (value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[char];
+    });
+  };
 
-  let toastTimer;
+  var formatBRL = function (value) {
+    var number = Number(value);
+    var safe = Number.isFinite(number) ? number : 0;
+    return "R$ " + safe.toFixed(2).replace(".", ",");
+  };
+
+  var icon = function (name) {
+    return '<svg class="icon" aria-hidden="true"><use href="#icon-' + name + '"></use></svg>';
+  };
+
+  var toastTimer;
 
   function showToast(message) {
-    const toast = select("#toast");
+    var toast = select("#toast");
     if (!toast) return;
 
     toast.textContent = message;
     toast.classList.add("is-visible");
 
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
+    toastTimer = window.setTimeout(function () {
       toast.classList.remove("is-visible");
-    }, 1800);
+    }, 2200);
   }
 
-  function colorImage(product, color) {
-    if (!product || !color || !product.imagensPorCor) return "";
-
-    var map = product.imagensPorCor;
-    var value = map[String(color).trim()];
-
-    return value !== undefined && value !== null ? String(value) : "";
-  }
-
-  function productImage(product, color) {
-    var value = colorImage(product, color);
-
-    if (!value) {
-      value = product.imagemUrl !== undefined && product.imagemUrl !== null
-        ? product.imagemUrl
-        : (product.imagem || "");
-    }
-
-    if (!value && product.imagensPorCor) {
-      value = Object.keys(product.imagensPorCor)
-        .map((key) => product.imagensPorCor[key])
-        .filter(Boolean)[0] || "";
-    }
-
-    if (Marea.productImages && typeof Marea.productImages.url === "function") {
-      return Marea.productImages.url(value);
-    }
-
-    return value || PRODUCT.image;
+  function productImage(product) {
+    return (product && (product.imagemUrl || product.imagem)) || "img/produto.jpg";
   }
 
   function categoryLabel(product) {
-    return product.categoriaNome || product.category || "";
+    return (product && product.categoriaNome) || "";
   }
 
   function hasStock(product) {
-    return (product.variacoes || []).some(
-      (variation) => variation.ativo && Number(variation.estoque) > 0
-    );
+    return ((product && product.variacoes) || []).some(function (variation) {
+      return variation.ativo && Number(variation.estoque) > 0;
+    });
   }
 
-  function renderCatalog(products) {
-    const grid = select("#product-grid");
+  function renderCatalog(list) {
+    var grid = select("#product-grid");
     if (!grid) return;
 
-    const list = Array.isArray(products)
-      ? products
-      : (Marea.catalog && Marea.catalog.getVisibleProducts
-        ? Marea.catalog.getVisibleProducts()
-        : CATALOG);
+    var items = Array.isArray(list)
+      ? list
+      : (Marea.catalogData ? Marea.catalogData.getProducts() : []);
 
-    if (!list.length) {
-      grid.innerHTML =
-        '<p class="panel catalog-empty">Nenhum produto encontrado. Ajuste a busca ou os filtros.</p>';
+    if (!items.length) {
+      var loading = Marea.catalogData && Marea.catalogData.isLoading();
+      var error = Marea.catalogData && Marea.catalogData.getError();
+
+      grid.innerHTML = '<p class="panel catalog-empty">' +
+        (loading
+          ? "Carregando produtos…"
+          : (error
+              ? "Não foi possível carregar o catálogo. Verifique a conexão com a API."
+              : "Nenhum produto encontrado. Ajuste a busca ou os filtros.")) +
+        "</p>";
       return;
     }
 
-    grid.innerHTML = list.map((product) => {
-      const id = product.id;
-      const name = escapeHTML(product.nome || product.name || "Produto");
-      const available = hasStock(product);
-      const isFavorite = store.isFavorite(id);
-      const image = productImage(product);
+    grid.innerHTML = items.map(function (product) {
+      var id = product.id;
+      var name = escapeHTML(product.nome || "Produto");
+      var available = hasStock(product);
+      var favorite = store.isFavorite(id);
+      var image = productImage(product);
+      var href = "#produto/" + encodeURIComponent(product.slug || id);
 
-      return `
-        <article class="product-card">
-          <div class="product-card__media">
-            <a class="product-card__link" href="#produto" data-product-link="${id}" aria-label="Ver ${name}">
-              <img src="${escapeHTML(image)}" alt="${name}" loading="lazy" width="300" height="450">
-            </a>
-            ${available ? "" : '<span class="product-card__badge">Esgotado</span>'}
-            <div class="product-card__tools">
-              <button
-                type="button"
-                class="icon-button${isFavorite ? " is-active" : ""}"
-                data-favorite="${id}"
-                aria-label="Favoritar ${name}"
-                aria-pressed="${isFavorite}"
-              >
-                ${icon("heart")}
-              </button>
-              <button
-                type="button"
-                class="icon-button"
-                data-add-to-cart="${id}"
-                aria-label="Adicionar ${name} ao carrinho"
-                ${available ? "" : "disabled"}
-              >
-                ${icon("cart")}
-              </button>
-            </div>
-          </div>
-          <h2 class="product-card__title">${name}</h2>
-          <p class="product-card__category">${escapeHTML(categoryLabel(product))}</p>
-          <p class="product-card__price">${formatBRL(product.preco || product.price)}</p>
-        </article>
-      `;
+      return '<article class="product-card">' +
+        '<div class="product-card__media">' +
+          '<a class="product-card__link" href="' + href + '" data-product-link="' +
+            escapeHTML(product.slug || id) + '" aria-label="Ver ' + name + '">' +
+            '<img src="' + escapeHTML(image) + '" alt="' + name + '" loading="lazy" width="300" height="450" onerror="this.onerror=null;this.src=\'img/produto.jpg\'">' +
+          "</a>" +
+          (available ? "" : '<span class="product-card__badge">Esgotado</span>') +
+          '<div class="product-card__tools">' +
+            '<button type="button" class="icon-button' + (favorite ? " is-active" : "") +
+              '" data-favorite="' + id + '" aria-label="Favoritar ' + name +
+              '" aria-pressed="' + favorite + '">' + icon("heart") + "</button>" +
+            '<button type="button" class="icon-button" data-add-to-cart="' + id +
+              '" aria-label="Adicionar ' + name + ' ao carrinho"' +
+              (available ? "" : " disabled") + ">" + icon("cart") + "</button>" +
+          "</div>" +
+        "</div>" +
+        '<h2 class="product-card__title">' + name + "</h2>" +
+        '<p class="product-card__category">' + escapeHTML(categoryLabel(product)) + "</p>" +
+        '<p class="product-card__price">' + formatBRL(product.preco) + "</p>" +
+      "</article>";
     }).join("");
   }
 
   function uniqueValues(values) {
-    return values.filter((value, index) => value && values.indexOf(value) === index);
+    return values.filter(function (value, index) {
+      return value && values.indexOf(value) === index;
+    });
   }
 
   function activeVariations(product) {
-    return (product.variacoes || []).filter((variation) => variation.ativo);
+    return ((product && product.variacoes) || []).filter(function (variation) {
+      return variation.ativo;
+    });
   }
 
   function variationFor(product, color, size) {
-    return activeVariations(product).filter((variation) => {
+    return activeVariations(product).filter(function (variation) {
       return String(variation.cor || "") === String(color || "") &&
         String(variation.tamanho) === String(size);
     })[0] || null;
   }
 
-  function fallbackProduct() {
-    if (Marea.adminData && Marea.adminData.getPublicProducts) {
-      const products = Marea.adminData.getPublicProducts();
-      if (products.length) return products[0];
-    }
-
-    const variations = PRODUCT.sizes.map((size, index) => ({
-      id: index + 1,
-      cor: "Sálvia",
-      tamanho: size,
-      estoque: 1,
-      ativo: true
-    }));
-
-    return {
-      id: PRODUCT.id,
-      nome: PRODUCT.name,
-      categoriaNome: PRODUCT.category,
-      preco: PRODUCT.price,
-      descricao: PRODUCT.description,
-      imagemUrl: PRODUCT.image,
-      variacoes: variations
-    };
-  }
-
   function pickSize(product, color, preferred) {
-    const sizes = uniqueValues(
+    var sizes = uniqueValues(
       activeVariations(product)
-        .filter((variation) => String(variation.cor || "") === String(color || ""))
-        .map((variation) => variation.tamanho)
+        .filter(function (variation) {
+          return String(variation.cor || "") === String(color || "");
+        })
+        .map(function (variation) {
+          return variation.tamanho;
+        })
     );
 
     if (sizes.indexOf(preferred) >= 0) {
-      const variation = variationFor(product, color, preferred);
-      if (variation && Number(variation.estoque) > 0) return preferred;
+      var preferredVariation = variationFor(product, color, preferred);
+      if (preferredVariation && Number(preferredVariation.estoque) > 0) return preferred;
     }
 
-    return sizes.filter((size) => {
-      const variation = variationFor(product, color, size);
+    return sizes.filter(function (size) {
+      var variation = variationFor(product, color, size);
       return variation && Number(variation.estoque) > 0;
     })[0] || sizes[0] || "";
   }
 
   function renderProduct(product, selection) {
-    const image = select("#product-image");
+    var image = select("#product-image");
     if (!image) return;
 
-    const item = product || fallbackProduct();
-    const variations = activeVariations(item);
-    const colors = uniqueValues(variations.map((variation) => variation.cor));
+    var item = product;
 
-    let color = selection && selection.color;
+    if (!item) {
+      select("#product-category").textContent = "";
+      select("#product-name").textContent = "Produto indisponível";
+      select("#product-price").textContent = "";
+      select("#product-description").textContent =
+        "Não foi possível carregar este produto. Tente novamente.";
+      select("#product-sizes").innerHTML = "";
+      select("#product-colors").innerHTML = "";
+      select("#product-colors-wrap").hidden = true;
+      select("#product-stock").textContent = "";
+      select("#add-to-cart").disabled = true;
+      select("#add-to-cart").textContent = "Indisponível";
+      image.src = "img/produto.jpg";
+      return;
+    }
+
+    var variations = activeVariations(item);
+    var colors = uniqueValues(variations.map(function (variation) {
+      return variation.cor;
+    }));
+
+    var color = selection && selection.color;
     if (colors.indexOf(color) < 0) color = colors[0] || "";
 
-    let size = selection && selection.size;
-    size = pickSize(item, color, size);
-    const variation = variationFor(item, color, size);
+    var size = pickSize(item, color, selection && selection.size);
+    var variation = variationFor(item, color, size);
 
     select("#product-category").textContent = categoryLabel(item);
-    select("#product-name").textContent = item.nome || item.name || "Produto";
-    select("#product-price").textContent = formatBRL(item.preco || item.price);
+    select("#product-name").textContent = item.nome || "Produto";
+    select("#product-price").textContent = formatBRL(item.preco);
 
-    const installments = Number(item.installments) || 2;
-    select("#product-installments").textContent =
-      `ou ${installments}x de ${formatBRL((Number(item.preco || item.price) || 0) / installments)} sem juros`;
+    var installments = select("#product-installments");
+    if (installments) installments.textContent = "";
     select("#product-description").textContent = item.descricao || "";
 
-    image.src = productImage(item, color);
-    image.alt = item.nome || item.name || "Produto";
+    image.onerror = function () {
+      image.onerror = null;
+      image.src = "img/produto.jpg";
+    };
+    image.src = productImage(item);
+    image.alt = item.nome || "Produto";
 
-    const colorWrap = select("#product-colors-wrap");
-    const colorGroup = select("#product-colors");
+    var colorWrap = select("#product-colors-wrap");
+    var colorGroup = select("#product-colors");
     if (colorWrap && colorGroup) {
-      const multiple = colors.length > 1;
+      var multiple = colors.length > 1;
       colorWrap.hidden = !multiple;
       colorGroup.hidden = !multiple;
 
       colorGroup.innerHTML = multiple
-        ? colors.map((entry) => `
-            <label class="size-option color-option">
-              <input type="radio" name="color" value="${escapeHTML(entry)}"${entry === color ? " checked" : ""}>
-              <span>${escapeHTML(entry)}</span>
-            </label>
-          `).join("")
+        ? colors.map(function (entry) {
+            return '<label class="size-option color-option">' +
+              '<input type="radio" name="color" value="' + escapeHTML(entry) + '"' +
+                (entry === color ? " checked" : "") + ">" +
+              "<span>" + escapeHTML(entry) + "</span></label>";
+          }).join("")
         : "";
     }
 
-    const sizes = uniqueValues(
+    var sizes = uniqueValues(
       variations
-        .filter((entry) => String(entry.cor || "") === String(color || ""))
-        .map((entry) => entry.tamanho)
+        .filter(function (entry) {
+          return String(entry.cor || "") === String(color || "");
+        })
+        .map(function (entry) {
+          return entry.tamanho;
+        })
     );
 
-    select("#product-sizes").innerHTML = sizes
-      .map((entry) => {
-        const option = variationFor(item, color, entry);
-        const soldOut = !option || Number(option.estoque) <= 0;
+    select("#product-sizes").innerHTML = sizes.map(function (entry) {
+      var option = variationFor(item, color, entry);
+      var soldOut = !option || Number(option.estoque) <= 0;
 
-        return `
-          <label class="size-option${soldOut ? " is-disabled" : ""}">
-            <input type="radio" name="size" value="${escapeHTML(entry)}"${entry === size ? " checked" : ""}${soldOut ? " disabled" : ""}>
-            <span>${escapeHTML(entry)}</span>
-          </label>
-        `;
-      })
-      .join("");
+      return '<label class="size-option' + (soldOut ? " is-disabled" : "") + '">' +
+        '<input type="radio" name="size" value="' + escapeHTML(entry) + '"' +
+          (entry === size ? " checked" : "") + (soldOut ? " disabled" : "") + ">" +
+        "<span>" + escapeHTML(entry) + "</span></label>";
+    }).join("");
 
-    const stock = select("#product-stock");
+    var stock = select("#product-stock");
     if (stock) {
       stock.textContent = variation
-        ? (Number(variation.estoque) > 0 ? `${variation.estoque} em estoque` : "Esgotado")
+        ? (Number(variation.estoque) > 0 ? variation.estoque + " em estoque" : "Esgotado")
         : "Produto indisponível";
     }
 
-    const addButton = select("#add-to-cart");
+    var addButton = select("#add-to-cart");
     if (addButton) {
-      const available = Boolean(variation && Number(variation.estoque) > 0);
+      var available = Boolean(variation && Number(variation.estoque) > 0);
       addButton.disabled = !available;
       addButton.textContent = available ? "Adicionar ao carrinho" : "Esgotado";
     }
 
-    const guideWrap = select("#product-guide-wrap");
-    const guide = select("#product-guide");
+    var guideWrap = select("#product-guide-wrap");
+    var guide = select("#product-guide");
     if (guideWrap && guide) {
-      const text = String(item.guiaMedidas || "").trim();
+      var text = String(item.guiaMedidas || "").trim();
       guideWrap.hidden = !text;
       guide.textContent = text;
     }
   }
 
   function itemName(item) {
-    return item.produtoNome || item.nome || PRODUCT.name;
+    return item.produtoNome || item.nome || "Produto";
   }
 
   function itemSize(item) {
@@ -293,126 +269,109 @@
   }
 
   function itemDetails(item) {
-    const parts = [];
+    var parts = [];
     if (item.cor) parts.push(item.cor);
-    if (itemSize(item)) parts.push(`Tamanho ${itemSize(item)}`);
+    if (itemSize(item)) parts.push("Tamanho " + itemSize(item));
     return parts.join(" · ");
   }
 
   function itemPrice(item) {
-    const price = Number(item.preco);
-    return Number.isFinite(price) && price >= 0 ? price : PRODUCT.price;
+    var price = Number(item.preco);
+    return Number.isFinite(price) && price >= 0 ? price : 0;
   }
 
   function itemImage(item) {
-    if (item.produtoId != null && Marea.adminData && typeof Marea.adminData.getProduct === "function") {
-      const product = Marea.adminData.getProduct(item.produtoId);
-      if (product) return productImage(product, item.cor);
+    if (item.produtoId != null && Marea.catalogData) {
+      var product = Marea.catalogData.getProduct(item.produtoId);
+      if (product) return productImage(product);
     }
 
-    return productImage({ imagemUrl: item.imagem });
+    return item.imagem || "img/produto.jpg";
   }
 
   function renderCart() {
-    const { cart } = store.state;
-    const totals = store.getTotals();
-    const cartCount = select("#cart-count");
-    const cartButton = select(".cart-button");
+    var cart = store.state.cart;
+    var totals = store.getTotals();
+    var cartCount = select("#cart-count");
+    var cartButton = select(".cart-button");
 
-    if (cartCount) {
-      cartCount.textContent = totals.itemCount;
-    }
+    if (cartCount) cartCount.textContent = totals.itemCount;
 
     if (cartButton) {
       cartButton.setAttribute(
         "aria-label",
-        `Carrinho, ${totals.itemCount} ${totals.itemCount === 1 ? "item" : "itens"}`
+        "Carrinho, " + totals.itemCount + " " + (totals.itemCount === 1 ? "item" : "itens")
       );
     }
 
-    const cartItems = select("#cart-items");
+    var cartItems = select("#cart-items");
     if (cartItems) {
       cartItems.innerHTML = cart.length
-        ? cart
-            .map(
-              (item, index) => `
-                <div class="cart-line">
-                  <img class="cart-line__image" src="${escapeHTML(itemImage(item))}" alt="${escapeHTML(itemName(item))}" width="64" height="96">
-                  <div class="cart-line__info">
-                    <strong>${escapeHTML(itemName(item))}</strong>
-                    <span class="muted">${escapeHTML(itemDetails(item))}</span>
-                    <button type="button" class="link-button" data-remove="${index}">Remover</button>
-                  </div>
-                  <div class="quantity" aria-label="Quantidade">
-                    <button type="button" data-decrease="${index}" aria-label="Diminuir quantidade de ${escapeHTML(itemName(item))}">−</button>
-                    <span>${item.quantity}</span>
-                    <button type="button" data-increase="${index}" aria-label="Aumentar quantidade de ${escapeHTML(itemName(item))}">+</button>
-                  </div>
-                  <strong class="cart-line__price">${formatBRL(itemPrice(item) * item.quantity)}</strong>
-                </div>
-              `
-            )
-            .join("")
+        ? cart.map(function (item, index) {
+            return '<div class="cart-line">' +
+              '<img class="cart-line__image" src="' + escapeHTML(itemImage(item)) +
+                '" alt="' + escapeHTML(itemName(item)) + '" width="64" height="96" onerror="this.onerror=null;this.src=\'img/produto.jpg\'">' +
+              '<div class="cart-line__info">' +
+                "<strong>" + escapeHTML(itemName(item)) + "</strong>" +
+                '<span class="muted">' + escapeHTML(itemDetails(item)) + "</span>" +
+                '<button type="button" class="link-button" data-remove="' + index + '">Remover</button>' +
+              "</div>" +
+              '<div class="quantity" aria-label="Quantidade">' +
+                '<button type="button" data-decrease="' + index + '" aria-label="Diminuir quantidade de ' +
+                  escapeHTML(itemName(item)) + '">−</button>' +
+                "<span>" + item.quantity + "</span>" +
+                '<button type="button" data-increase="' + index + '" aria-label="Aumentar quantidade de ' +
+                  escapeHTML(itemName(item)) + '">+</button>' +
+              "</div>" +
+              '<strong class="cart-line__price">' + formatBRL(itemPrice(item) * item.quantity) + "</strong>" +
+            "</div>";
+          }).join("")
         : '<p>Seu carrinho está vazio. <a href="#catalogo">Ver produtos</a></p>';
     }
 
     setText("#cart-subtotal", formatBRL(totals.subtotal));
-    setText(
-      "#cart-shipping",
-      totals.shipping ? formatBRL(totals.shipping) : "Grátis"
-    );
-    const discountRow = select("#cart-discount-row");
-    if (discountRow) {
-      discountRow.hidden = !(totals.discount > 0);
-    }
+    setText("#cart-shipping", totals.shipping ? formatBRL(totals.shipping) : "Grátis");
+
+    var discountRow = select("#cart-discount-row");
+    if (discountRow) discountRow.hidden = true;
 
     setText("#cart-coupon-label", totals.coupon ? "(" + totals.coupon + ")" : "");
-    setText("#cart-discount", totals.discount > 0 ? "-" + formatBRL(totals.discount) : "");
+    setText("#cart-discount", "");
 
-    const checkoutDiscountRow = select("#checkout-discount-row");
-    if (checkoutDiscountRow) {
-      checkoutDiscountRow.hidden = !(totals.discount > 0);
-    }
+    var checkoutDiscountRow = select("#checkout-discount-row");
+    if (checkoutDiscountRow) checkoutDiscountRow.hidden = true;
 
     setText("#checkout-coupon-label", totals.coupon ? "(" + totals.coupon + ")" : "");
-    setText("#checkout-discount", totals.discount > 0 ? "-" + formatBRL(totals.discount) : "");
-
-    if (!totals.coupon) {
-      const couponNote = select("#coupon-note");
-      if (couponNote) couponNote.textContent = "";
-    }
+    setText("#checkout-discount", "");
 
     setText("#cart-total", formatBRL(totals.total));
     setText("#checkout-total", formatBRL(totals.total));
 
-    const checkoutSummary = select("#checkout-summary");
+    var checkoutSummary = select("#checkout-summary");
     if (checkoutSummary) {
       checkoutSummary.innerHTML = cart.length
-        ? cart
-            .map(
-              (item) => `
-                <div class="summary-row">
-                  <span>${item.quantity}× ${escapeHTML(itemName(item))} (${escapeHTML(itemSize(item) || "Único")})</span>
-                  <span>${formatBRL(itemPrice(item) * item.quantity)}</span>
-                </div>
-              `
-            )
-            .join("")
+        ? cart.map(function (item) {
+            return '<div class="summary-row">' +
+              "<span>" + item.quantity + "× " + escapeHTML(itemName(item)) +
+                " (" + escapeHTML(itemSize(item) || "Único") + ")</span>" +
+              "<span>" + formatBRL(itemPrice(item) * item.quantity) + "</span>" +
+            "</div>";
+          }).join("")
         : '<p class="muted">Nenhum item.</p>';
     }
   }
 
   function setText(selector, text) {
-    const element = select(selector);
+    var element = select(selector);
     if (element) element.textContent = text;
   }
 
   Marea.ui = {
-    escapeHTML,
-    formatBRL,
-    showToast,
-    renderCatalog,
-    renderProduct,
-    renderCart
+    escapeHTML: escapeHTML,
+    formatBRL: formatBRL,
+    showToast: showToast,
+    renderCatalog: renderCatalog,
+    renderProduct: renderProduct,
+    renderCart: renderCart
   };
 })(window.Marea);

@@ -9,14 +9,35 @@
   };
 
   var intendedRoute = null;
+  var currentParam = "";
+
+  function parse() {
+    var hash = String(window.location.hash || "").replace(/^#\/?/, "");
+
+    if (!hash) return { route: "catalogo", param: "" };
+
+    var parts = hash.split("/");
+    var route = parts[0];
+
+    if (route === "produto") {
+      return {
+        route: "produto",
+        param: parts.length > 1 ? decodeURIComponent(parts.slice(1).join("/")) : ""
+      };
+    }
+
+    return {
+      route: ROUTES.indexOf(route) >= 0 ? route : null,
+      param: ""
+    };
+  }
 
   function currentRoute() {
-    var route = window.location.hash.replace("#", "");
+    return parse().route;
+  }
 
-    // Hash vazio abre o catálogo; âncoras que não são telas (por exemplo
-    // "#main", usada pelo skip link) não devem trocar a tela atual.
-    if (!route) return "catalogo";
-    return ROUTES.includes(route) ? route : null;
+  function currentParamValue() {
+    return parse().param;
   }
 
   function notify(message) {
@@ -74,19 +95,26 @@
   }
 
   function render() {
-    var route = currentRoute();
+    var parsed = parse();
+    var route = parsed.route;
+
     if (!route) return;
 
     if (!authorize(route)) return;
 
+    currentParam = parsed.param;
     showSection(route);
 
     if (route === "checkout" && Marea.checkout) {
       Marea.checkout.syncView();
     }
 
-    if (route === "produto" && Marea.catalog && Marea.catalog.renderProduct) {
-      Marea.catalog.renderProduct();
+    if (route === "produto" && Marea.catalog) {
+      if (Marea.catalog.openFromRoute) {
+        Marea.catalog.openFromRoute(currentParam);
+      } else if (Marea.catalog.renderProduct) {
+        Marea.catalog.renderProduct();
+      }
     }
 
     document.body.dataset.route = route;
@@ -122,6 +150,7 @@
     navigate: navigate,
     consumeIntended: consumeIntended,
     clearIntended: clearIntended,
-    currentRoute: currentRoute
+    currentRoute: currentRoute,
+    currentParam: currentParamValue
   };
 })(window.Marea);

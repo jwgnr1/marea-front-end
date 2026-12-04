@@ -37,7 +37,7 @@
 
       if (note) {
         note.textContent = result.valid
-          ? "Cupom " + result.code + " aplicado: " + ui.formatBRL(result.discount) + " de desconto."
+          ? "Cupom " + result.code + " registrado. O desconto será calculado pela API ao finalizar o pedido."
           : (result.message || "Cupom inválido.");
       }
 
@@ -45,7 +45,7 @@
 
       ui.showToast(
         result.valid
-          ? "Cupom aplicado: " + ui.formatBRL(result.discount) + " de desconto"
+          ? "Cupom " + result.code + " será validado ao finalizar o pedido."
           : (result.message || "Cupom inválido.")
       );
     });

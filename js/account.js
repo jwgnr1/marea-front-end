@@ -14,19 +14,15 @@
     CANCELADO: "admin-status--cancelado"
   };
 
-  var PAYMENT_LABELS = {
-    pix: "Pix",
-    cartao: "Cartão",
-    card: "Cartão",
-    boleto: "Boleto"
-  };
-
   var els = {};
   var initialized = false;
+  var subscribed = false;
   var activeTab = "dados";
   var editingAddress = null;
   var openOrderId = null;
   var orderFilter = "";
+  var addressesLoadedFor = null;
+  var ordersLoadedFor = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -101,6 +97,14 @@
     }
   }
 
+  function whatsappHref(order) {
+    var phone = (Marea.config && Marea.config.whatsappPhone) || "";
+    if (!phone) return "";
+
+    var text = "Olá! Gostaria de falar sobre o pedido #" + order.id + " da Maréa.";
+    return "https://wa.me/" + phone + "?text=" + encodeURIComponent(text);
+  }
+
   /* Erros ------------------------------------------------------------------ */
 
   function errorEntry(elementId, inputId) {
@@ -125,6 +129,10 @@
 
     if (entry.element) entry.element.textContent = message || "";
     if (entry.input) entry.input.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  function errorMessage(erro, fallback) {
+    return (erro && erro.message) || fallback;
   }
 
   /* Cache ------------------------------------------------------------------ */
@@ -245,18 +253,21 @@
     var user = session.getUser();
     if (!user) return;
 
-    try {
-      data.updateUser(user.id, {
-        nome: els.profileName.value,
-        email: els.profileEmail.value,
-        telefone: els.profilePhone.value
-      });
+    var submit = els.profileForm.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
 
+    session.updateUser(user.id, {
+      nome: els.profileName.value,
+      email: els.profileEmail.value,
+      telefone: els.profilePhone.value
+    }).then(function () {
       renderProfile();
       toast("Dados atualizados.");
-    } catch (erro) {
-      showError(els.profileErrors, erro.field, erro.message || "Não foi possível salvar os dados.");
-    }
+    }).catch(function (erro) {
+      showError(els.profileErrors, erro.field, errorMessage(erro, "Não foi possível salvar os dados."));
+    }).finally(function () {
+      if (submit) submit.disabled = false;
+    });
   }
 
   function onPasswordSubmit(event) {
@@ -266,19 +277,22 @@
     var user = session.getUser();
     if (!user) return;
 
-    try {
-      session.changePassword(
-        user.id,
-        els.passwordCurrent.value,
-        els.passwordNew.value,
-        els.passwordConfirm.value
-      );
+    var submit = els.passwordForm.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
 
+    session.changePassword(
+      user.id,
+      els.passwordCurrent.value,
+      els.passwordNew.value,
+      els.passwordConfirm.value
+    ).then(function () {
       els.passwordForm.reset();
       toast("Senha alterada.");
-    } catch (erro) {
-      showError(els.passwordErrors, erro.field, erro.message || "Não foi possível alterar a senha.");
-    }
+    }).catch(function (erro) {
+      showError(els.passwordErrors, erro.field, errorMessage(erro, "Não foi possível alterar a senha."));
+    }).finally(function () {
+      if (submit) submit.disabled = false;
+    });
   }
 
   /* Endereços -------------------------------------------------------------- */
@@ -299,7 +313,7 @@
       "</div>" +
       '<p class="account-address__recipient">' + escapeHTML(address.destinatario) + "</p>" +
       "<p>" + escapeHTML(line2) + "<br>" + escapeHTML(line3) +
-        "<br><span class=\"muted\">CEP " + escapeHTML(formatCep(address.cep)) + "</span></p>" +
+        '<br><span class="muted">CEP ' + escapeHTML(formatCep(address.cep)) + "</span></p>" +
       '<div class="admin-table__actions">' +
         '<button type="button" class="button button--ghost button--small" data-address-action="edit" data-address-id="' + address.id + '">Editar</button>' +
         (address.ativo && !address.principal
@@ -322,6 +336,26 @@
     els.addressCount.textContent = addresses.length + " endereços";
     els.addressEmpty.hidden = addresses.length > 0;
     els.addressList.innerHTML = addresses.map(addressCard).join("");
+  }
+
+  function ensureAddresses() {
+    var user = session.getUser();
+    if (!user) return Promise.resolve([]);
+
+    if (addressesLoadedFor === user.id) {
+      renderAddresses();
+      return Promise.resolve(data.getAddresses(user.id));
+    }
+
+    return data.loadAddresses(user.id).then(function (addresses) {
+      addressesLoadedFor = user.id;
+      renderAddresses();
+      return addresses;
+    }).catch(function (erro) {
+      toast(errorMessage(erro, "Não foi possível carregar os endereços."));
+      renderAddresses();
+      return [];
+    });
   }
 
   function openAddress(id) {
@@ -366,28 +400,31 @@
     var user = session.getUser();
     if (!user) return;
 
-    try {
-      data.saveAddress(user.id, {
-        id: els.addressId.value ? Number(els.addressId.value) : null,
-        apelido: els.addressNickname.value,
-        destinatario: els.addressRecipient.value,
-        cep: els.addressCep.value,
-        numero: els.addressNumber.value,
-        logradouro: els.addressStreet.value,
-        complemento: els.addressComplement.value,
-        bairro: els.addressDistrict.value,
-        cidade: els.addressCity.value,
-        uf: els.addressState.value,
-        principal: els.addressPrincipal.checked
-      });
+    var submit = els.addressForm.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
 
+    data.saveAddress(user.id, {
+      id: els.addressId.value ? Number(els.addressId.value) : null,
+      apelido: els.addressNickname.value,
+      destinatario: els.addressRecipient.value,
+      cep: els.addressCep.value,
+      numero: els.addressNumber.value,
+      logradouro: els.addressStreet.value,
+      complemento: els.addressComplement.value,
+      bairro: els.addressDistrict.value,
+      cidade: els.addressCity.value,
+      uf: els.addressState.value,
+      principal: els.addressPrincipal.checked
+    }).then(function () {
       var wasEditing = Boolean(editingAddress);
       closeAddress();
       renderAddresses();
       toast(wasEditing ? "Endereço atualizado." : "Endereço criado.");
-    } catch (erro) {
-      showError(els.addressErrors, erro.field, erro.message || "Não foi possível salvar o endereço.");
-    }
+    }).catch(function (erro) {
+      showError(els.addressErrors, erro.field, errorMessage(erro, "Não foi possível salvar o endereço."));
+    }).finally(function () {
+      if (submit) submit.disabled = false;
+    });
   }
 
   function onAddressListClick(event) {
@@ -405,41 +442,38 @@
       return;
     }
 
-    try {
-      if (action === "principal") {
-        data.setPrincipalAddress(user.id, id);
+    var operation;
+
+    if (action === "principal") {
+      operation = data.setPrincipalAddress(user.id, id).then(function () {
         toast("Endereço definido como principal.");
-      }
+      });
+    } else if (action === "toggle") {
+      var address = data.getAddress(user.id, id);
+      if (!address) return;
 
-      if (action === "toggle") {
-        var address = data.getAddress(user.id, id);
-        if (!address) return;
-
-        data.setAddressActive(user.id, id, !address.ativo);
+      operation = data.setAddressActive(user.id, id, !address.ativo).then(function () {
         toast(address.ativo ? "Endereço desativado." : "Endereço ativado.");
+      });
+    } else if (action === "delete") {
+      var target = data.getAddress(user.id, id);
+      if (!target) return;
+
+      if (!window.confirm('Excluir o endereço "' + (target.apelido || target.destinatario) + '"?')) {
+        return;
       }
 
-      if (action === "delete") {
-        var target = data.getAddress(user.id, id);
-        if (!target) return;
-
-        if (!window.confirm('Excluir o endereço "' + (target.apelido || target.destinatario) + '"?')) {
-          return;
-        }
-
-        var result = data.deleteAddress(user.id, id);
-
-        if (!result.ok) {
-          toast(result.reason);
-          return;
-        }
-
+      operation = data.deleteAddress(user.id, id).then(function () {
         if (editingAddress === id) closeAddress();
         toast("Endereço excluído.");
-      }
-    } catch (erro) {
-      toast(erro.message || "Não foi possível alterar o endereço.");
+      });
     }
+
+    if (!operation) return;
+
+    operation.catch(function (erro) {
+      toast(errorMessage(erro, "Não foi possível alterar o endereço."));
+    }).finally(renderAddresses);
   }
 
   /* Pedidos ---------------------------------------------------------------- */
@@ -483,6 +517,26 @@
     els.orderList.innerHTML = list.map(orderRow).join("");
   }
 
+  function ensureOrders() {
+    var user = session.getUser();
+    if (!user) return Promise.resolve([]);
+
+    if (ordersLoadedFor === user.id) {
+      renderOrders();
+      return Promise.resolve(data.getOrdersByUser(user.id));
+    }
+
+    return data.loadOrdersByUser(user.id).then(function (orders) {
+      ordersLoadedFor = user.id;
+      renderOrders();
+      return orders;
+    }).catch(function (erro) {
+      toast(errorMessage(erro, "Não foi possível carregar seus pedidos."));
+      renderOrders();
+      return [];
+    });
+  }
+
   function renderOrderDetail() {
     if (!els.orderDetail) return;
 
@@ -497,7 +551,7 @@
       return;
     }
 
-    var delivery = order.enderecoEntrega || {};
+    var delivery = order.endereco || {};
     var items = order.itens.map(function (item) {
       return '<div class="admin-order__item">' +
         "<span>" + item.quantidade + "× " + escapeHTML(item.nome) +
@@ -507,23 +561,23 @@
       "</div>";
     }).join("");
 
-    var address = delivery.logradouro
-      ? escapeHTML(delivery.logradouro) + ", " + escapeHTML(delivery.numero) +
+    var address = delivery.endereco
+      ? escapeHTML(delivery.endereco) + ", " + escapeHTML(delivery.numero) +
         (delivery.complemento ? " — " + escapeHTML(delivery.complemento) : "") +
         "<br>" + escapeHTML(delivery.bairro) + " · " + escapeHTML(delivery.cidade) + "/" + escapeHTML(delivery.uf) +
-        "<br><span class=\"muted\">CEP " + escapeHTML(formatCep(delivery.cep)) + "</span>"
+        '<br><span class="muted">CEP ' + escapeHTML(formatCep(delivery.cep)) + "</span>"
       : "—";
 
     els.orderTitle.textContent = "Pedido " + order.numero;
+
+    var whatsapp = whatsappHref(order);
 
     els.orderContent.innerHTML =
       '<div class="admin-order__grid">' +
         "<div><h3>Entrega</h3><p>" + escapeHTML(delivery.destinatario || order.clienteNome) +
           "<br>" + address + "</p></div>" +
-        "<div><h3>Pagamento</h3><p>" +
-          escapeHTML(PAYMENT_LABELS[order.pagamento] || order.pagamento || "—") +
+        "<div><h3>Status</h3><p>" + statusBadge(order.status) +
           '<br><span class="muted">Criado em ' + formatDate(order.criadoEm, true) + "</span></p></div>" +
-        "<div><h3>Status</h3><p>" + statusBadge(order.status) + "</p></div>" +
         "<div><h3>Rastreio</h3><p>" +
           (order.codigoRastreio ? escapeHTML(order.codigoRastreio) : "Ainda não informado") +
         "</p></div>" +
@@ -537,7 +591,11 @@
           (order.cupomCodigo ? ' <span class="muted">(' + escapeHTML(order.cupomCodigo) + ")</span>" : "") +
           "</span><span>" + (order.desconto ? "− " + money(order.desconto) : "—") + "</span></div>" +
         '<div class="summary-row summary-row--total"><span>Total</span><span>' + money(order.total) + "</span></div>" +
-      "</div>";
+      "</div>" +
+      (whatsapp
+        ? '<div class="admin-form-actions"><a class="button button--secondary button--small" href="' +
+            whatsapp + '" target="_blank" rel="noopener noreferrer">Falar sobre este pedido no WhatsApp</a></div>'
+        : "");
 
     els.orderDetail.hidden = false;
   }
@@ -597,6 +655,15 @@
     renderOrderDetail();
   }
 
+  function loadAll() {
+    if (!initialized) return Promise.resolve();
+
+    renderAll();
+    return Promise.all([ensureAddresses(), ensureOrders()]).then(function () {
+      renderAll();
+    });
+  }
+
   function init() {
     if (initialized || !session.isAuthenticated()) return;
     if (!byId("conta-modules")) return;
@@ -610,30 +677,43 @@
     setTab(activeTab);
     renderAll();
 
-    if (data && data.subscribe) {
+    if (typeof data.subscribe === "function" && !subscribed) {
+      subscribed = true;
       data.subscribe(function (type) {
-        renderAll();
+        var user = session.getUser();
+        if (!initialized || !user) return;
 
-        if (type === "storage" || type === "users") {
-          renderProfile();
+        if (type === "orders" || type === "all") {
+          ordersLoadedFor = user.id;
+          renderOrders();
+          renderOrderDetail();
+        }
+
+        if (type === "addresses" || type === "all") {
+          addressesLoadedFor = user.id;
+          renderAddresses();
         }
       });
     }
+
+    loadAll();
   }
 
   window.addEventListener("marea:session", function () {
     if (session.isAuthenticated()) {
       init();
       if (initialized) {
+        addressesLoadedFor = null;
+        ordersLoadedFor = null;
         renderProfile();
-        renderAddresses();
-        renderOrders();
-        renderOrderDetail();
+        loadAll();
       }
     } else {
       initialized = false;
       openOrderId = null;
       editingAddress = null;
+      addressesLoadedFor = null;
+      ordersLoadedFor = null;
     }
   });
 

@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#6b776a">
   <meta name="description" content="Maréa – moda juvenil com peças leves, confortáveis e cheias de personalidade.">
+  <!--
+    Configuração de ambiente. Ajuste estes valores por ambiente (não há URL,
+    porta ou credencial fixa no JavaScript). A origem do front precisa estar em
+    CORS_ALLOWED_ORIGINS da API.
+  -->
+  <meta name="marea-api-base" content="http://localhost:8080/api">
+  <meta name="marea-whatsapp" content="558398374598">
   <title>Maréa – Moda Juvenil</title>
 
   <!-- Aplicado antes da primeira pintura para evitar flash de cor. -->
@@ -59,7 +66,7 @@
     </div>
 
     <nav class="header-actions" aria-label="Ações da conta">
-      <a class="action" href="https://wa.me/558398374598" target="_blank" rel="noopener noreferrer">
+      <a class="action" id="header-whatsapp" href="https://wa.me/" target="_blank" rel="noopener noreferrer">
         <svg class="icon" aria-hidden="true"><use href="#icon-whatsapp"></use></svg>
         <span>Fale Conosco</span>
       </a>
@@ -144,7 +151,6 @@
           <p class="eyebrow" id="product-category">Infantil</p>
           <h1 id="product-name">Blusa Lara</h1>
           <p class="price price--large" id="product-price">R$ 28,00</p>
-          <p class="muted" id="product-installments">ou 2x de R$ 14,00 sem juros</p>
 
           <div id="product-colors-wrap" hidden>
             <h2>Cor</h2>
@@ -288,20 +294,10 @@
           </div>
 
           <h2 class="form-heading">Pagamento</h2>
-          <div class="payment-options">
-            <label class="payment-option">
-              <input type="radio" name="payment" value="pix" checked>
-              <span>Pix (5% de desconto)</span>
-            </label>
-            <label class="payment-option">
-              <input type="radio" name="payment" value="card">
-              <span>Cartão em até 2x</span>
-            </label>
-            <label class="payment-option">
-              <input type="radio" name="payment" value="boleto">
-              <span>Boleto</span>
-            </label>
-          </div>
+          <p class="muted">
+            O pagamento é combinado diretamente pelo WhatsApp após o pedido.
+            Nenhuma cobrança é feita neste site.
+          </p>
 
           <p class="field__error checkout-error" id="checkout-form-error" role="alert"></p>
 
@@ -324,8 +320,9 @@
 
       <div class="panel panel--centered" id="order-confirmation" hidden>
         <h1 id="order-confirmation-title" tabindex="-1">Pedido confirmado</h1>
-        <p>Enviamos os detalhes e o código de rastreio para o seu e-mail.</p>
+        <p>Seu pedido foi registrado com sucesso. Acompanhe o status em Minha conta.</p>
         <p class="muted" id="order-confirmation-code"></p>
+        <div id="order-confirmation-whatsapp"></div>
         <a class="button" id="continue-shopping" href="#catalogo">Continuar comprando</a>
       </div>
     </section>
@@ -363,13 +360,6 @@
           <p class="muted auth-footer" id="forgot-password">
             <a href="#login">Esqueci minha senha</a>
           </p>
-
-          <details class="demo-hint">
-            <summary>Acessos de demonstração</summary>
-            <p><strong>Administradora:</strong> admin@marea.com · Admin@123</p>
-            <p><strong>Cliente:</strong> cliente@marea.com · Cliente@123</p>
-            <p>Dados locais de teste; nenhuma senha é enviada para a API.</p>
-          </details>
         </form>
       </div>
     </section>
@@ -402,7 +392,7 @@
             <p class="eyebrow">Minha conta</p>
             <h2>Dados, endereços e pedidos</h2>
             <p class="muted">
-              Estas informações ficam salvas neste navegador nesta fase, sem envio para a API.
+              Estes dados são carregados da API e atualizados em tempo real.
             </p>
           </div>
         </div>
@@ -617,8 +607,8 @@
         <p class="eyebrow">Acesso exclusivo</p>
         <h2>Bem-vinda, <span id="admin-nome">administradora</span>.</h2>
         <p class="muted">
-          Gerencie produtos, categorias, pedidos, usuários, cupons, relatórios e a aparência da loja.
-          Nesta fase, os dados ficam salvos neste navegador e não são enviados para a API.
+          Gerencie produtos, categorias, pedidos, usuários, cupons e relatórios da loja.
+          Todos os dados são lidos e gravados na API.
         </p>
         <a class="button button--secondary" href="#catalogo">Ver loja</a>
       </div>
@@ -629,8 +619,8 @@
             <p class="eyebrow">Gestão da loja</p>
             <h2>Visão geral e cadastros da loja</h2>
             <p class="muted">
-              Acompanhe os indicadores e administre os dados locais da loja. Nesta fase,
-              as alterações ficam salvas neste navegador e não são enviadas para a API.
+              Acompanhe os indicadores e administre os dados da loja. Todas as
+              alterações são enviadas para a API.
             </p>
           </div>
           <div class="admin-stats" id="admin-data-summary" aria-live="polite"></div>
@@ -773,64 +763,48 @@
                   <span>Preço de custo (R$)</span>
                   <input id="admin-produto-preco-custo" name="precoCusto" type="number" min="0" step="0.01" inputmode="decimal" aria-describedby="admin-produto-preco-custo-erro">
                   <span class="field__error" id="admin-produto-preco-custo-erro"></span>
-                  <span class="muted">Uso interno nos relatórios; não aparece na loja.</span>
+                  <span class="muted">Uso interno nos relatórios; a API não devolve este valor na edição. Deixe vazio para manter o custo atual.</span>
                 </label>
                 <label class="field">
-                  <span>Estoque sem variações</span>
-                  <input id="admin-produto-estoque" name="estoque" type="number" min="0" step="1" inputmode="numeric" aria-describedby="admin-produto-estoque-erro">
+                  <span>Estoque total (soma das variações)</span>
+                  <input id="admin-produto-estoque" name="estoque" type="number" min="0" step="1" inputmode="numeric" disabled aria-describedby="admin-produto-estoque-erro">
                   <span class="field__error" id="admin-produto-estoque-erro"></span>
+                  <span class="muted">A API calcula o estoque a partir das variações cadastradas abaixo.</span>
                 </label>
               </div>
 
               <div class="field image-field">
-                <span>Imagem do produto</span>
-                <div class="image-picker" id="admin-produto-imagem-picker">
-                  <div class="image-picker__preview">
-                    <img id="admin-produto-imagem-preview" alt="Prévia da imagem do produto" width="120" height="180">
-                  </div>
-                  <div class="image-picker__body">
-                    <p class="image-picker__status" id="admin-produto-imagem-status">Nenhuma imagem selecionada.</p>
-                    <div class="image-picker__actions">
-                      <label class="button button--secondary button--small" for="admin-produto-arquivo">Escolher imagem</label>
-                      <input class="sr-only" id="admin-produto-arquivo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" aria-describedby="admin-produto-imagem-erro">
-                      <button class="button button--ghost button--small" id="admin-produto-imagem-remover" type="button" hidden>Remover imagem</button>
-                    </div>
-                    <p class="muted image-picker__hint">JPG, PNG, WebP, GIF ou AVIF, até 8 MB. A foto fica salva neste navegador.</p>
-                  </div>
-                </div>
-                <input type="hidden" id="admin-produto-imagem" name="imagemUrl">
+                <span>Imagem do produto (URL)</span>
+                <input id="admin-produto-imagem" name="imagemUrl" type="url" maxlength="500" placeholder="https://exemplo.com/imagem.jpg" aria-describedby="admin-produto-imagem-erro">
                 <span class="field__error" id="admin-produto-imagem-erro"></span>
+                <div class="image-picker__preview">
+                  <img id="admin-produto-imagem-preview" alt="Prévia da imagem do produto" width="120" height="180">
+                </div>
+                <p class="muted image-picker__hint" id="admin-produto-imagem-status">Informe a URL pública da imagem.</p>
               </div>
 
               <label class="field">
                 <span>Descrição</span>
-                <textarea id="admin-produto-descricao" name="descricao" rows="3" maxlength="400"></textarea>
+                <textarea id="admin-produto-descricao" name="descricao" rows="3" maxlength="400" aria-describedby="admin-produto-descricao-erro"></textarea>
+                <span class="field__error" id="admin-produto-descricao-erro"></span>
               </label>
 
               <label class="field">
                 <span>Guia de medidas</span>
-                <textarea id="admin-produto-medidas" name="guiaMedidas" rows="3" maxlength="400"></textarea>
+                <textarea id="admin-produto-medidas" name="guiaMedidas" rows="3" maxlength="400" aria-describedby="admin-produto-medidas-erro"></textarea>
+                <span class="field__error" id="admin-produto-medidas-erro"></span>
               </label>
 
               <fieldset class="admin-variations">
                 <legend>Variações</legend>
                 <p class="muted admin-variations__hint">
-                  Quando houver variações, o estoque total do produto é a soma do estoque delas.
+                  O estoque do produto é a soma do estoque das variações. A API usa
+                  <strong>cor</strong>, <strong>tamanho</strong>, <strong>SKU</strong> e
+                  <strong>estoque</strong>.
                 </p>
                 <div id="admin-variacoes-lista"></div>
                 <p class="field__error" id="admin-produto-variacoes-erro"></p>
                 <button class="button button--ghost button--small" id="admin-variacao-add" type="button">Adicionar variação</button>
-              </fieldset>
-
-              <fieldset class="admin-color-images" id="admin-cores-imagens">
-                <legend>Imagens por cor</legend>
-                <p class="muted admin-color-images__hint">
-                  Escolha uma foto para cada cor cadastrada acima. A foto principal do produto muda
-                  automaticamente quando o cliente seleciona a cor. Cores sem foto própria usam a
-                  imagem geral do produto.
-                </p>
-                <div id="admin-cores-imagens-lista"></div>
-                <p class="field__error" id="admin-produto-cores-erro"></p>
               </fieldset>
 
               <div class="admin-checks">
@@ -839,8 +813,8 @@
                   <span>Ativo</span>
                 </label>
                 <label class="check">
-                  <input type="checkbox" id="admin-produto-publicado" checked>
-                  <span>Publicado na loja</span>
+                  <input type="checkbox" id="admin-produto-publicado">
+                  <span>Publicar na loja ao salvar</span>
                 </label>
               </div>
 
@@ -1011,11 +985,12 @@
               <div class="field-row">
                 <label class="field">
                   <span>Perfil</span>
-                  <select id="admin-usuario-perfil" name="tipoPerfil" aria-describedby="admin-usuario-perfil-erro">
+                  <select id="admin-usuario-perfil" name="tipoPerfil" disabled aria-describedby="admin-usuario-perfil-erro">
                     <option value="CLIENTE">Cliente</option>
                     <option value="ADMIN">Administrador</option>
                   </select>
                   <span class="field__error" id="admin-usuario-perfil-erro"></span>
+                  <span class="muted">O perfil não é alterado pela API. Use “Novo administrador” para criar outro admin.</span>
                 </label>
                 <label class="field">
                   <span>Status</span>
@@ -1409,7 +1384,9 @@
 
   <script src="js/data.js"></script>
   <script src="js/storage.js"></script>
-  <script src="js/image-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/catalog-data.js"></script>
   <script src="js/session.js"></script>
   <script src="js/admin-data.js"></script>
   <script src="js/store.js"></script>
